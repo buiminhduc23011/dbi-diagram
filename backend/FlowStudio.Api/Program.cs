@@ -1,0 +1,21 @@
+using FlowStudio.Api.Data;
+using FlowStudio.Api.DTOs;
+using FlowStudio.Api.Endpoints;
+using FlowStudio.Api.Hubs;
+using Microsoft.EntityFrameworkCore;
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("FlowStudio") ?? "Data Source=flow-studio.db"));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyMethod().AllowAnyHeader().AllowCredentials()));
+builder.Services.AddSignalR();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddSingleton<DiagramValidator>();
+var app = builder.Build();
+using (var scope = app.Services.CreateScope()) scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseCors();
+app.MapDiagrams();
+app.MapHub<DiagramHub>("/hubs/diagram");
+app.Run();
