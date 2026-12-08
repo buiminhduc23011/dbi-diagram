@@ -26,6 +26,8 @@ The first visit opens an editable order-fulfillment example. Use **Workspace** t
 
 Use **Simulate** to follow a path and choose decision branches. **Version history** records named snapshots. Restoring a snapshot creates an editable working copy. JSON preserves all pages, geometry, layers, metadata, and viewports. Mermaid import and export support flowchart node declarations and directed, optionally labeled connections in TB, TD, or LR orientation. PNG and SVG export the active canvas.
 
+Use **Find a shape** (`Ctrl K` or `⌘ K`) to search visible shapes across all pages by label, type, or page name. Select a result to open its page and center the shape. On an empty page, choose **Linear process** or **Decision flow** to insert a connected, editable starter. Each insertion takes one undo step.
+
 ## Publish
 
 ```sh

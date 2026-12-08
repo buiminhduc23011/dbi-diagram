@@ -12,7 +12,6 @@ import {
   EyeOff,
   Lock,
   Unlock,
-  ChevronDown,
 } from "lucide-react";
 import { shapes, names, colors, uid, type Shape, type Page } from "../../model";
 import { useFlowStore } from "../../store/useFlowStore";
@@ -29,6 +28,9 @@ export default function ShapePalette({
   const [tab, setTab] = useState("Shapes"),
     [query, search] = useState("");
   const s = useFlowStore();
+  const matches = shapes.filter((k) =>
+    names[k].toLowerCase().includes(query.trim().toLowerCase()),
+  );
   return (
     <Layout.Sider width={230} theme="light" className="palette">
       <div className="pane-heading">
@@ -44,6 +46,7 @@ export default function ShapePalette({
             <button
               key={name}
               className={tab === name ? "active" : ""}
+              aria-pressed={tab === name}
               onClick={() => setTab(name)}
             >
               <I size={15} />
@@ -56,47 +59,50 @@ export default function ShapePalette({
         <div className="palette-content">
           <Input
             prefix={<Search size={14} />}
-            placeholder="Search shapes..."
+            aria-label="Filter shape types"
+            placeholder="Filter shape types…"
             value={query}
             onChange={(e) => search(e.target.value)}
             allowClear
           />
           <h4 className="section-kicker">
-            Flowchart shapes <ChevronDown size={13} />
+            Flowchart shapes <span>{matches.length}</span>
           </h4>
           <div className="shape-grid">
-            {shapes
-              .filter((k) =>
-                names[k].toLowerCase().includes(query.toLowerCase()),
-              )
-              .map((k) => (
-                <button
-                  className="shape-card"
-                  key={k}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("shape", k);
-                    e.dataTransfer.effectAllowed = "copy";
-                  }}
-                  onClick={() => onAdd(k)}
-                >
-                  <GripVertical className="card-grip" size={10} />
-                  <div className={"sample sample-" + k}>
-                    <ShapeSvg
-                      shape={k}
-                      fill={colors[k][0]}
-                      stroke={colors[k][1]}
-                      mini
-                    />
-                  </div>
-                  <span>{names[k]}</span>
-                </button>
-              ))}
+            {matches.map((k) => (
+              <button
+                className="shape-card"
+                key={k}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("shape", k);
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
+                onClick={() => onAdd(k)}
+              >
+                <GripVertical className="card-grip" size={10} />
+                <div className={"sample sample-" + k}>
+                  <ShapeSvg
+                    shape={k}
+                    fill={colors[k][0]}
+                    stroke={colors[k][1]}
+                    mini
+                  />
+                </div>
+                <span>{names[k]}</span>
+              </button>
+            ))}
           </div>
-          <p className="palette-hint">
-            <MousePointer2 size={14} />
-            Drag a shape onto the canvas
-          </p>
+          {matches.length === 0 ? (
+            <p className="palette-hint" role="status">
+              No matching shape types.
+            </p>
+          ) : (
+            <p className="palette-hint">
+              <MousePointer2 size={14} />
+              Click to add or drag onto the canvas
+            </p>
+          )}
         </div>
       ) : (
         <div className="palette-content">

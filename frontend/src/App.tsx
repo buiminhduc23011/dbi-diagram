@@ -3,6 +3,7 @@ import {
   App as AntApp,
   Button,
   Dropdown,
+  Drawer,
   Layout,
   Tabs,
   Tooltip,
@@ -26,7 +27,13 @@ import {
   Workflow,
   ChevronDown,
   FolderOpen,
+  CircleCheck,
+  CloudOff,
   CloudUpload,
+  TriangleAlert,
+  Search,
+  GitBranch,
+  ListTree,
   Download,
   History,
   Code2,
@@ -70,6 +77,8 @@ import CustomShapeNode from "./components/nodes/CustomShapeNode";
 import ShapePalette from "./components/layout/ShapePalette";
 import PropertiesInspector from "./components/layout/PropertiesInspector";
 import { Panels } from "./components/panels/Panels";
+import ShapeFinder from "./components/panels/ShapeFinder";
+import { addStarter } from "./utils/starterFlow";
 import { layout } from "./utils/autoLayout";
 import { download } from "./utils/exportUtils";
 import { fromMermaid } from "./utils/mermaidConverter";
@@ -104,6 +113,10 @@ function diff<T extends { id: string }>(before: T[], after: T[]) {
   };
 }
 const types = { shape: CustomShapeNode };
+const compactScreen = window.matchMedia("(max-width: 760px)");
+const findShortcut = /Mac|iPhone|iPad/.test(navigator.platform)
+  ? "⌘ K"
+  : "Ctrl K";
 function Tool({
   title,
   onClick,
@@ -140,8 +153,10 @@ export default function App() {
     rf = useReactFlow<FNode>(),
     { message } = AntApp.useApp(),
     [panel, setPanel] = useState(""),
-    [lib, showLib] = useState(true),
-    [inspect, showInspector] = useState(window.innerWidth > 760),
+    [compact, setCompact] = useState(compactScreen.matches),
+    [desktopLib, setDesktopLib] = useState(true),
+    [desktopInspector, setDesktopInspector] = useState(true),
+    [mobilePane, setMobilePane] = useState(""),
     [hand, setHand] = useState(false),
     [token, setToken] = useState(""),
     [status, setStatus] = useState("Saving"),
@@ -173,8 +188,25 @@ export default function App() {
     canvas = useRef<HTMLDivElement>(null),
     chain = useRef(Promise.resolve(true)),
     [retry, tick] = useState(0),
-    mountedPage = useRef(""),
+    focusTarget = useRef<FNode | null>(null),
+    [viewRequest, requestView] = useState(0),
     dragging = useRef(false);
+  const lib = compact ? mobilePane === "library" : desktopLib;
+  const inspect = compact ? mobilePane === "inspector" : desktopInspector;
+  const showLib = (open: boolean) =>
+    compact ? setMobilePane(open ? "library" : "") : setDesktopLib(open);
+  const showInspector = (open: boolean) =>
+    compact
+      ? setMobilePane(open ? "inspector" : "")
+      : setDesktopInspector(open);
+  useEffect(() => {
+    const resize = () => {
+      setCompact(compactScreen.matches);
+      setMobilePane("");
+    };
+    compactScreen.addEventListener("change", resize);
+    return () => compactScreen.removeEventListener("change", resize);
+  }, []);
   const flush = useCallback(() => {
     const d = useFlowStore.getState().doc;
     chain.current = chain.current
@@ -317,21 +349,36 @@ export default function App() {
     };
   }, [s.doc.id]);
   useEffect(() => {
-    if (mountedPage.current === p.id) return;
-    mountedPage.current = p.id;
     const t = setTimeout(() => {
-      if (p.viewport.zoom === 1 && p.viewport.x === 0 && p.viewport.y === 0)
+      const target = focusTarget.current;
+      focusTarget.current = null;
+      if (target && p.nodes.some((n) => n.id === target.id)) {
+        rf.setCenter(
+          target.position.x + (target.width ?? 172) / 2,
+          target.position.y + (target.height ?? 54) / 2,
+          { zoom: 1.1 },
+        );
+      } else if (
+        p.viewport.zoom === 1 &&
+        p.viewport.x === 0 &&
+        p.viewport.y === 0
+      )
         rf.fitView({ padding: 0.23, maxZoom: 1.1 });
       else rf.setViewport(p.viewport);
     }, 80);
     return () => clearTimeout(t);
-  }, [p.id]);
+  }, [p.id, s.doc.id, viewRequest]);
   const fit = () => rf.fitView({ padding: 0.23, maxZoom: 1.1, duration: 250 });
   const connected = (event: string, ...args: unknown[]) => {
     if (hub.current?.state === "Connected")
       void hub.current.invoke(event, s.doc.id, ...args).catch(() => {});
   };
   const add = (shape: Shape, pos?: XYPosition) => {
+    const layer = p.layers.find((l) => l.visible && !l.locked);
+    if (!layer) {
+      message.info("Show and unlock a layer to add shapes.");
+      return;
+    }
     const rect = canvas.current!.getBoundingClientRect(),
       pt =
         pos ??
@@ -350,11 +397,46 @@ export default function App() {
         database: "Database",
         group: "Group",
       }[shape],
-      Math.round((pt.x - 86) / 16) * 16,
-      Math.round((pt.y - 27) / 16) * 16,
+      pt.x,
+      pt.y,
     );
+    n.data.layer = layer.id;
+    const w = n.width!,
+      h = n.height!;
+    const snap = (v: number) =>
+      settings.snap ? Math.round(v / settings.grid) * settings.grid : v;
+    n.position = { x: snap(pt.x - w / 2), y: snap(pt.y - h / 2) };
+    if (!pos) {
+      const visible = new Set(
+        p.layers.filter((l) => l.visible).map((l) => l.id),
+      );
+      const column = p.nodes.filter(
+        (other) =>
+          visible.has(other.data.layer) &&
+          other.data.shape !== "group" &&
+          other.position.x < n.position.x + w + 12 &&
+          other.position.x + (other.width ?? 172) + 12 > n.position.x,
+      );
+      for (const other of column.sort((a, b) => a.position.y - b.position.y)) {
+        const below = other.position.y + (other.height ?? 54) + 16;
+        if (n.position.y + h + 12 <= other.position.y) break;
+        if (n.position.y < below) {
+          n.position.y = settings.snap
+            ? Math.ceil(below / settings.grid) * settings.grid
+            : below;
+        }
+      }
+      if (
+        rf.flowToScreenPosition({ x: n.position.x, y: n.position.y + h }).y >
+        rect.bottom - 48
+      )
+        rf.setCenter(n.position.x + w / 2, n.position.y + h / 2, {
+          zoom: rf.getZoom(),
+        });
+    }
     s.pageEdit((page) => page.nodes.push(n));
     s.select([n.id]);
+    if (compact) setMobilePane("");
   };
   const duplicate = () => {
     const ids = new Map(s.selected.map((id) => [id, uid()]));
@@ -384,6 +466,11 @@ export default function App() {
   useEffect(() => {
     const shortcuts = () => setPanel("shortcuts");
     const key = (e: KeyboardEvent) => {
+      if (panel === "find" && e.key === "Escape") {
+        e.preventDefault();
+        setPanel("");
+        return;
+      }
       if (
         (e.target as HTMLElement).closest(
           "input,textarea,[contenteditable],.ant-select,.ant-modal,.ant-drawer",
@@ -392,7 +479,13 @@ export default function App() {
         return;
       const ctrl = e.ctrlKey || e.metaKey,
         k = e.key.toLowerCase();
-      if (ctrl && ["z", "y", "s", "d"].includes(k)) {
+      if (ctrl && k === "k" && !panel && !mobilePane) {
+        e.preventDefault();
+        setPanel("find");
+      } else if (panel || mobilePane) {
+        if (k === "escape" && panel === "mermaid") setPanel("");
+        return;
+      } else if (ctrl && ["z", "y", "s", "d"].includes(k)) {
         e.preventDefault();
         if (k === "s") void flush();
         if (k === "d") duplicate();
@@ -412,7 +505,7 @@ export default function App() {
       window.removeEventListener("keydown", key);
       window.removeEventListener("shortcuts", shortcuts);
     };
-  }, [s, flush]);
+  }, [s, flush, panel, mobilePane]);
   useEffect(() => {
     const prior = previous.current;
     previous.current = s.doc;
@@ -526,6 +619,40 @@ export default function App() {
     );
   }
   const toggle = (v: string) => setPanel(panel === v ? "" : v);
+  const palette = (
+    <ShapePalette page={p} onAdd={add} onCollapse={() => showLib(false)} />
+  );
+  const inspector = (
+    <PropertiesInspector
+      page={p}
+      settings={settings}
+      configure={(v) => configure({ ...settings, ...v })}
+    />
+  );
+  const SaveIcon =
+    status === "Saved"
+      ? CircleCheck
+      : status === "Saving"
+        ? CloudUpload
+        : status === "Saved locally"
+          ? CloudOff
+          : TriangleAlert;
+  const saveBadge = (
+    <span className="save-status" data-status={status} role="status">
+      <SaveIcon size={14} />
+      {status}
+    </span>
+  );
+  function startFlow(kind: "linear" | "decision") {
+    const layer = p.layers.find((l) => l.visible && !l.locked);
+    if (!layer) {
+      message.info("Show and unlock a layer to add a starter flow.");
+      return;
+    }
+    s.pageEdit((pg) => addStarter(pg, kind, layer.id));
+    s.select([]);
+    requestAnimationFrame(() => rf.fitView({ maxZoom: 1.1, padding: 0.3 }));
+  }
   async function importFile(f?: File) {
     if (!f) return;
     try {
@@ -547,13 +674,13 @@ export default function App() {
     }
   }
   return (
-    <Layout className="studio">
+    <Layout className="studio" hasSider={false}>
       <Layout.Header className="header">
         <div className="brand">
           <span className="logo">
             <Workflow size={22} />
           </span>
-          Flow Studio
+          <span className="brand-name">Flow Studio</span>
         </div>
         <i className="divider" />
         <button
@@ -580,12 +707,10 @@ export default function App() {
         >
           {s.doc.title}
         </Typography.Text>
-        <span className="save-status">
-          <CloudUpload size={14} />
-          {status}
-        </span>
+        {!compact && saveBadge}
         <div className="header-right">
           <button
+            aria-label="Mermaid code"
             className={"text-tool " + (panel === "mermaid" ? "accent" : "")}
             onClick={() => toggle("mermaid")}
           >
@@ -619,8 +744,13 @@ export default function App() {
                     ),
             }}
           >
-            <Button type="primary" icon={<Download size={14} />}>
-              Export <ChevronDown size={12} />
+            <Button
+              type="primary"
+              aria-label="Export or import"
+              className="export-menu"
+              icon={<Download size={14} />}
+            >
+              <span>Export</span> <ChevronDown size={12} />
             </Button>
           </Dropdown>
         </div>
@@ -667,34 +797,52 @@ export default function App() {
             },
           }}
         >
-          <button className="text-tool">
+          <button
+            className="text-tool"
+            aria-label="Auto-layout"
+            title="Auto-layout"
+          >
             <Network size={16} />
-            Auto-layout
+            <span>Auto-layout</span>
             <ChevronDown size={12} />
           </button>
         </Dropdown>
-        <button className="text-tool" onClick={() => setPanel("validate")}>
+        <button
+          className="text-tool"
+          title="Validate flow"
+          aria-label="Validate flow"
+          onClick={() => setPanel("validate")}
+        >
           <ShieldCheck size={16} />
-          Validate flow
+          <span>Validate flow</span>
         </button>
         <div className="grow" />
-        <button className="sim-btn" onClick={() => toggle("simulate")}>
+        <button
+          className="find-tool text-tool"
+          title={`Find a shape (${findShortcut})`}
+          aria-label="Find a shape"
+          onClick={() => setPanel("find")}
+        >
+          <Search size={16} />
+          <span>Find a shape</span>
+          <kbd>{findShortcut}</kbd>
+        </button>
+        <button
+          className="sim-btn"
+          title="Simulate"
+          aria-label="Simulate"
+          onClick={() => toggle("simulate")}
+        >
           <Play size={14} />
-          Simulate
+          <span>Simulate</span>
         </button>
         <i className="divider" />
         <Tool title="Toggle inspector" onClick={() => showInspector(!inspect)}>
           <SlidersHorizontal size={16} />
         </Tool>
       </div>
-      <Layout className="work">
-        {lib && (
-          <ShapePalette
-            page={p}
-            onAdd={add}
-            onCollapse={() => showLib(false)}
-          />
-        )}
+      <Layout className="work" hasSider>
+        {!compact && lib && palette}
         <Layout.Content className="center">
           <div
             className="canvas"
@@ -855,6 +1003,30 @@ export default function App() {
                   ))}
               </ViewportPortal>
             </ReactFlow>
+            {p.nodes.length === 0 && (
+              <section className="starter-card" aria-label="Start a flow">
+                <h2>Start your flow</h2>
+                <p>Choose a starter or add a shape from the library.</p>
+                <div className="starter-options">
+                  <button onClick={() => startFlow("linear")}>
+                    <ListTree size={21} />
+                    Linear process
+                  </button>
+                  <button onClick={() => startFlow("decision")}>
+                    <GitBranch size={21} />
+                    Decision flow
+                  </button>
+                </div>
+                {!lib && (
+                  <button
+                    className="browse-shapes"
+                    onClick={() => showLib(true)}
+                  >
+                    Open shape library
+                  </button>
+                )}
+              </section>
+            )}
             {s.selected.length > 1 && (
               <div className="alignment">
                 {[
@@ -958,19 +1130,20 @@ export default function App() {
             openDoc={s.open}
           />
         )}
-        {inspect && (
-          <PropertiesInspector
-            page={p}
-            settings={settings}
-            configure={(v) => configure({ ...settings, ...v })}
-          />
-        )}
+        {!compact && inspect && inspector}
       </Layout>
       <footer className="statusbar">
-        <span>
-          <i className="green-dot" />
-          {status === "Saved locally" ? "Local workspace" : "Workspace ready"}
-        </span>
+        {compact ? (
+          saveBadge
+        ) : (
+          <span>
+            {s.selected.length
+              ? `${s.selected.length} selected`
+              : s.edgeId
+                ? "Connection selected"
+                : "No selection"}
+          </span>
+        )}
         <i className="divider" />
         <span>
           <Layers3 size={12} />
@@ -994,7 +1167,31 @@ export default function App() {
           <Keyboard size={14} />
         </button>
       </footer>
-      {panel !== "mermaid" && (
+      {compact && (
+        <Drawer
+          open={!!mobilePane}
+          title={lib ? "Library" : "Inspector"}
+          placement={lib ? "left" : "right"}
+          width="min(300px, 90vw)"
+          rootClassName="mobile-pane"
+          onClose={() => setMobilePane("")}
+        >
+          {lib ? palette : inspector}
+        </Drawer>
+      )}
+      <ShapeFinder
+        open={panel === "find"}
+        pages={s.doc.pages}
+        close={() => setPanel("")}
+        onChoose={(page, node) => {
+          focusTarget.current = node;
+          s.switchPage(page.id);
+          s.select([node.id]);
+          requestView((v) => v + 1);
+          setPanel("");
+        }}
+      />
+      {panel !== "mermaid" && panel !== "find" && (
         <Panels
           kind={panel}
           close={() => setPanel("")}

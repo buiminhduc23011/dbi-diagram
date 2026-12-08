@@ -332,6 +332,10 @@ export function Panels({
           ["Delete selection", "Delete"],
           ["Select tool", "V"],
           ["Pan tool", "H"],
+          [
+            "Find a shape",
+            /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K",
+          ],
         ].map(([n, k]) => (
           <div className="field-row" key={n}>
             {n}

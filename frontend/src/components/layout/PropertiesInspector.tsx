@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import {
   Layout,
   Form,
@@ -36,13 +37,24 @@ export function Section({
   title: string;
   children: React.ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(true);
+  const id = useId();
   return (
     <section className="ins-section">
       <h4 className="section-kicker">
-        {title}
-        <ChevronDown size={13} />
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {title}
+          <ChevronDown size={13} />
+        </button>
       </h4>
-      {children}
+      <div id={id} hidden={!expanded}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -68,10 +80,7 @@ export default function PropertiesInspector({
     update((n) => Object.assign(n.data, patch));
   const changeEdge = (patch: object) =>
     s.pageEdit((p) =>
-      Object.assign(
-        p.edges.find((a) => a.id === e?.id)!,
-        patch,
-      ),
+      Object.assign(p.edges.find((a) => a.id === e?.id)!, patch),
     );
   const Icon = n ? glyphs[n.data.shape] : Square;
   return (
