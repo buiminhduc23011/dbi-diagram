@@ -5,6 +5,7 @@ obj/
 *.db*
 .vs/
 *.user
+__pycache__/
 publish/
 publish-win64/
 publish-win64.zip

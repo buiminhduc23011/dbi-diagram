@@ -291,6 +291,11 @@ export default function App() {
     edges: Edge[];
   } | null>(null);
   const previous = useRef(s.doc);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("diagram", s.doc.id);
+    window.history.replaceState(null, "", url);
+  }, [s.doc.id]);
   const [cursors, setCursors] = useState<
       Record<string, { page: string; x: number; y: number; time: number }>
     >({}),
