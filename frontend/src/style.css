@@ -923,15 +923,24 @@ button:disabled {
   border-radius: 2px !important;
 }
 
+/* Mid-edge resize controls overlap the connection points. Corner controls and
+   resize lines remain available for resizing. */
+.node-resize-handle:is(.top, .bottom):not(.left):not(.right),
+.node-resize-handle:is(.left, .right):not(.top):not(.bottom) {
+  display: none;
+}
+
 .shape-node .react-flow__handle {
   opacity: 0;
   width: 9px;
   height: 9px;
   background: var(--bg-panel);
   border: 1.5px solid #2563eb;
+  z-index: 10;
+  cursor: crosshair;
   transition:
     opacity 0.12s ease,
-    transform 0.12s ease;
+    scale 0.12s ease;
 }
 
 .shape-node:hover .react-flow__handle,
@@ -941,7 +950,7 @@ button:disabled {
 }
 
 .shape-node .react-flow__handle:hover {
-  transform: scale(1.25);
+  scale: 1.25;
   background: #2563eb;
 }
 
