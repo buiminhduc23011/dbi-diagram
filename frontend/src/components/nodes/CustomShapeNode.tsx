@@ -11,7 +11,7 @@ import {
   Plus,
   ExternalLink,
 } from "lucide-react";
-import { node, edge, type FNode } from "../../model";
+import { node, edge, fitNodeSize, type FNode } from "../../model";
 import { useFlowStore, current } from "../../store/useFlowStore";
 import { ShapeSvg } from "./shapeSvgs";
 
@@ -59,7 +59,10 @@ export default memo(function CustomShapeNode({
       if (nextLabel && nextLabel !== data.label) {
         edit((p) => {
           const target = p.nodes.find((n) => n.id === id);
-          if (target) target.data.label = nextLabel;
+          if (target) {
+            target.data.label = nextLabel;
+            fitNodeSize(target);
+          }
         });
       }
     }
@@ -179,8 +182,9 @@ export default memo(function CustomShapeNode({
       <div className="node-label" style={{ fontSize: data.fontSize }}>
         <Icon size={15} strokeWidth={1.8} color={data.stroke} />
         {editing ? (
-          <input
+          <textarea
             autoFocus
+            rows={Math.min(4, Math.max(1, draft.split("\n").length))}
             value={draft}
             aria-label="Shape label"
             onChange={(e) => setDraft(e.target.value)}
@@ -188,7 +192,7 @@ export default memo(function CustomShapeNode({
             onBlur={() => commitEdit(true)}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 commitEdit(true);
               } else if (e.key === "Escape") {
@@ -198,7 +202,7 @@ export default memo(function CustomShapeNode({
             }}
           />
         ) : (
-          <span>{data.label}</span>
+          <span title={data.label}>{data.label}</span>
         )}
       </div>
 

@@ -84,6 +84,85 @@ export function node(
     },
   };
 }
+
+export function fitNodeSize(target: FNode): void {
+  const { shape, label, fontSize } = target.data;
+  if (shape === "group") return;
+  const text = label.trim();
+  if (!text) return;
+
+  const baseW = shape === "decision" ? 186 : 172;
+  const baseH = shape === "decision" ? 88 : shape === "database" ? 64 : 54;
+  const curW = target.width ?? baseW;
+  const curH = target.height ?? baseH;
+
+  const charW = fontSize * 0.58;
+  const lineH = Math.ceil(fontSize * 1.32);
+  const padX =
+    shape === "decision"
+      ? 68
+      : shape === "io"
+        ? 58
+        : shape === "terminal" || shape === "module"
+          ? 52
+          : 44;
+  const padY =
+    shape === "decision" ? 48 : shape === "database" ? 34 : 22;
+
+  const paragraphs = text.split(/\r?\n/);
+  const longestLen = Math.max(...paragraphs.map((p) => p.length), 1);
+  const maxAutoW = shape === "decision" ? 280 : 260;
+
+  let nextW = curW;
+  const singleLineW = Math.ceil(longestLen * charW + padX);
+  if (singleLineW > curW) {
+    nextW = Math.min(Math.max(curW, maxAutoW), singleLineW);
+  }
+
+  const usableW = Math.max(
+    48,
+    shape === "decision" ? nextW * 0.54 : nextW - padX,
+  );
+  const charsPerLine = Math.max(4, Math.floor(usableW / charW));
+
+  let totalLines = 0;
+  for (const para of paragraphs) {
+    if (!para.length) {
+      totalLines += 1;
+      continue;
+    }
+    const words = para.split(/\s+/);
+    let lineLen = 0;
+    let lines = 1;
+    for (const word of words) {
+      if (word.length > charsPerLine) {
+        if (lineLen > 0) {
+          lines += 1;
+          lineLen = 0;
+        }
+        const chunks = Math.ceil(word.length / charsPerLine);
+        lines += chunks - 1;
+        lineLen = word.length % charsPerLine || charsPerLine;
+      } else if (lineLen === 0) {
+        lineLen = word.length;
+      } else if (lineLen + 1 + word.length <= charsPerLine) {
+        lineLen += 1 + word.length;
+      } else {
+        lines += 1;
+        lineLen = word.length;
+      }
+    }
+    totalLines += lines;
+  }
+
+  const neededH =
+    shape === "decision"
+      ? Math.ceil(totalLines * lineH * 1.45 + padY)
+      : Math.ceil(totalLines * lineH + padY);
+
+  target.width = Math.max(baseW, Math.round(nextW));
+  target.height = Math.max(baseH, curH, Math.round(neededH));
+}
 export function edge(
   source: string,
   target: string,

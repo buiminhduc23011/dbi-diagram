@@ -4,6 +4,7 @@ import {
   Shapes,
   Layers3,
   PanelLeftClose,
+  LayoutTemplate,
   Search,
   GripVertical,
   MousePointer2,
@@ -47,20 +48,29 @@ export default function ShapePalette({
   );
 
   return (
-    <Layout.Sider width={232} theme="light" className="palette">
+    <Layout.Sider width={224} theme="light" className="palette">
       <div className="pane-heading">
         <span>Library</span>
-        <Button size="small" onClick={onTemplates}>
-          Templates
-        </Button>
-        <button
-          type="button"
-          title="Collapse library"
-          aria-label="Collapse library"
-          onClick={onCollapse}
-        >
-          <PanelLeftClose size={16} />
-        </button>
+        <div className="pane-heading-actions">
+          <Tooltip title="Templates">
+            <button
+              type="button"
+              aria-label="Templates"
+              onClick={onTemplates}
+            >
+              <LayoutTemplate size={15} />
+            </button>
+          </Tooltip>
+          <Tooltip title="Collapse library">
+            <button
+              type="button"
+              aria-label="Collapse library"
+              onClick={onCollapse}
+            >
+              <PanelLeftClose size={16} />
+            </button>
+          </Tooltip>
+        </div>
       </div>
       <div className="palette-tabs">
         {[Shapes, Layers3].map((I, i) => {
@@ -269,17 +279,6 @@ export default function ShapePalette({
           })}
         </div>
       )}
-      <div className="library-foot">
-        <div className="key-icon">⌘</div>
-        <span>Keyboard shortcuts</span>
-        <button
-          type="button"
-          title="Show keyboard shortcuts"
-          onClick={() => window.dispatchEvent(new Event("shortcuts"))}
-        >
-          ?
-        </button>
-      </div>
     </Layout.Sider>
   );
 }

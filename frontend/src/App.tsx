@@ -25,7 +25,6 @@ import {
   type Edge,
 } from "@xyflow/react";
 import {
-  Workflow,
   ChevronDown,
   FolderOpen,
   CircleCheck,
@@ -36,18 +35,28 @@ import {
   GitBranch,
   ListTree,
   Download,
+  Upload,
+  Image as ImageIcon,
+  FileCode2,
+  FileJson,
   History,
   Code2,
+  Presentation,
+  Sun,
+  Moon,
   Undo2,
   Redo2,
   MousePointer2,
   Hand,
   Network,
+  ArrowDown,
+  ArrowRight,
   ShieldCheck,
   Play,
   Square as StopIcon,
   Minus,
   Plus,
+  PlusCircle,
   Scan,
   Map as MapIcon,
   PanelLeftOpen,
@@ -64,6 +73,13 @@ import {
   BetweenVerticalStart,
   SlidersHorizontal,
   Copy,
+  CopyPlus,
+  Scissors,
+  ClipboardPaste,
+  CheckSquare,
+  Pencil,
+  Shapes,
+  Spline,
   Trash2,
   Tag,
   ArrowLeftRight,
@@ -895,9 +911,15 @@ export default function App() {
     const pos = rf.screenToFlowPosition({ x: menu.x, y: menu.y });
     const n = p.nodes.find((n) => n.id === menu.node);
     const line = p.edges.find((e) => e.id === menu.edge);
-    const item = (label: string, onClick: () => void, disabled = false) => ({
+    const item = (
+      label: string,
+      onClick: () => void,
+      disabled = false,
+      icon?: React.ReactNode,
+    ) => ({
       key: label,
       label,
+      icon,
       onClick,
       disabled,
     });
@@ -905,7 +927,8 @@ export default function App() {
       label: string,
       children: ReturnType<typeof item>[],
       disabled = false,
-    ) => ({ key: label, label, children, disabled });
+      icon?: React.ReactNode,
+    ) => ({ key: label, label, icon, children, disabled });
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (n) {
       const locked = p.layers.find((l) => l.id === n.data.layer)?.locked;
@@ -919,6 +942,7 @@ export default function App() {
               )
               ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
           locked,
+          <Pencil size={14} />,
         ),
         group(
           "Change shape",
@@ -941,6 +965,7 @@ export default function App() {
             ),
           ),
           locked,
+          <Shapes size={14} />,
         ),
         item(
           "Simulate from here",
@@ -950,10 +975,11 @@ export default function App() {
             setPanel("simulate");
           },
           n.data.shape === "group",
+          <Play size={14} />,
         ),
-        item("Copy", () => copySelection()),
-        item("Cut", () => copySelection(true), locked),
-        item("Duplicate", duplicate, locked),
+        item("Copy", () => copySelection(), false, <Copy size={14} />),
+        item("Cut", () => copySelection(true), locked, <Scissors size={14} />),
+        item("Duplicate", duplicate, locked, <CopyPlus size={14} />),
         group(
           "Move to layer",
           p.layers.map((l) => ({
@@ -968,8 +994,9 @@ export default function App() {
             key: l.id,
           })),
           locked,
+          <Layers3 size={14} />,
         ),
-        item("Delete", removeSelection, locked),
+        item("Delete", removeSelection, locked, <Trash2 size={14} />),
       ];
     }
     if (line) {
@@ -995,6 +1022,7 @@ export default function App() {
               original.targetHandle = "top";
             }),
           !layer,
+          <PlusCircle size={14} />,
         ),
         group(
           "Label",
@@ -1007,14 +1035,23 @@ export default function App() {
               ),
             )
             .concat(
-              item("Custom?", () => openEdgeEditor(line, menu.x, menu.y)),
+              item("Custom…", () => openEdgeEditor(line, menu.x, menu.y)),
             ),
+          false,
+          <Tag size={14} />,
         ),
-        item("Reverse direction", () =>
-          change((e) => {
-            [e.source, e.target] = [e.target, e.source];
-            [e.sourceHandle, e.targetHandle] = [e.targetHandle, e.sourceHandle];
-          }),
+        item(
+          "Reverse direction",
+          () =>
+            change((e) => {
+              [e.source, e.target] = [e.target, e.source];
+              [e.sourceHandle, e.targetHandle] = [
+                e.targetHandle,
+                e.sourceHandle,
+              ];
+            }),
+          false,
+          <ArrowLeftRight size={14} />,
         ),
         group(
           "Route",
@@ -1025,8 +1062,15 @@ export default function App() {
               }),
             ),
           ),
+          false,
+          <Spline size={14} />,
         ),
-        item("Delete connection", removeSelection),
+        item(
+          "Delete connection",
+          removeSelection,
+          false,
+          <Trash2 size={14} />,
+        ),
       ];
     }
     return [
@@ -1034,18 +1078,35 @@ export default function App() {
         "Add shape",
         shapes.map((shape) => item(names[shape], () => add(shape, pos))),
         !layer,
+        <Plus size={14} />,
       ),
       item(
         "Paste here",
         () => pasteSelection(pos),
         !s.clipboard.nodes.length || !layer,
+        <ClipboardPaste size={14} />,
       ),
-      item("Select all", selectAll),
-      group("Auto-layout", [
-        item("Vertical", () => runAutoLayout("TB")),
-        item("Horizontal", () => runAutoLayout("LR")),
-      ]),
-      item("Fit view", fit),
+      item("Select all", selectAll, false, <CheckSquare size={14} />),
+      group(
+        "Auto-layout",
+        [
+          item(
+            "Vertical",
+            () => runAutoLayout("TB"),
+            false,
+            <ArrowDown size={14} />,
+          ),
+          item(
+            "Horizontal",
+            () => runAutoLayout("LR"),
+            false,
+            <ArrowRight size={14} />,
+          ),
+        ],
+        false,
+        <Network size={14} />,
+      ),
+      item("Fit view", fit, false, <Scan size={14} />),
     ];
   }
   const palette = (
@@ -1066,8 +1127,6 @@ export default function App() {
       configure={(v) => configure({ ...settings, ...v })}
       onCollapse={!compact ? () => showInspector(false) : undefined}
       onDuplicate={duplicate}
-      onAutoLayout={runAutoLayout}
-      onFitView={fit}
     />
   );
 
@@ -1151,20 +1210,16 @@ export default function App() {
           <span className="brand-name">Flow Studio</span>
         </div>
         <i className="divider" />
-        <button
-          type="button"
-          className={
-            "workspace-link" + (panel === "workspace" ? " accent" : "")
-          }
+        <Tool
+          title="Workspaces"
+          active={panel === "workspace"}
           onClick={() => {
             void flush();
             toggle("workspace");
           }}
         >
           <FolderOpen size={16} />
-          Workspace
-          <ChevronDown size={12} />
-        </button>
+        </Tool>
         <span className="crumb-slash">/</span>
         <Typography.Text
           className="doc-title"
@@ -1180,8 +1235,8 @@ export default function App() {
         </Typography.Text>
         {!compact && saveBadge}
         <div className="header-right">
-          <Button
-            size="small"
+          <Tool
+            title="Presentation mode"
             onClick={() => {
               setPresent(true);
               setMenu(null);
@@ -1191,57 +1246,70 @@ export default function App() {
               requestAnimationFrame(fit);
             }}
           >
-            Present
-          </Button>
-          <Button
-            size="small"
-            aria-label="Toggle color theme"
-            onClick={toggleTheme}
-          >
-            {dark ? "Light" : "Dark"}
-          </Button>
-          <button
-            type="button"
-            aria-label="Mermaid code"
-            className={"text-tool " + (panel === "mermaid" ? "accent" : "")}
+            <Presentation size={16} />
+          </Tool>
+          <Tool
+            title="Mermaid code"
+            active={panel === "mermaid"}
             onClick={() => toggle("mermaid")}
           >
             <Code2 size={16} />
-            <span>Mermaid</span>
-          </button>
+          </Tool>
           <Tool
             title="Version history"
             active={panel === "history"}
             onClick={() => toggle("history")}
           >
-            <History size={17} />
+            <History size={16} />
+          </Tool>
+          <Tool
+            title={dark ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={toggleTheme}
+          >
+            {dark ? <Sun size={16} /> : <Moon size={16} />}
           </Tool>
           <Dropdown
             trigger={["click"]}
             menu={{
-              items: ["png", "svg", "json", "mmd"]
-                .map((k, i) => ({
-                  key: k,
-                  label:
-                    "Export " +
-                    [
-                      "PNG image",
-                      "SVG image",
-                      "JSON workspace",
-                      "Mermaid code",
-                    ][i],
-                }))
-                .concat([
-                  {
-                    key: "png-transparent",
-                    label: "PNG ? Transparent background",
-                  },
-                  {
-                    key: "svg-transparent",
-                    label: "SVG ? Transparent background",
-                  },
-                  { key: "import", label: "Import file…" },
-                ]),
+              items: [
+                {
+                  key: "png",
+                  icon: <ImageIcon size={14} />,
+                  label: "Export PNG image",
+                },
+                {
+                  key: "svg",
+                  icon: <FileCode2 size={14} />,
+                  label: "Export SVG image",
+                },
+                {
+                  key: "json",
+                  icon: <FileJson size={14} />,
+                  label: "Export JSON workspace",
+                },
+                {
+                  key: "mmd",
+                  icon: <Code2 size={14} />,
+                  label: "Export Mermaid code",
+                },
+                { type: "divider" },
+                {
+                  key: "png-transparent",
+                  icon: <ImageIcon size={14} />,
+                  label: "PNG (transparent)",
+                },
+                {
+                  key: "svg-transparent",
+                  icon: <FileCode2 size={14} />,
+                  label: "SVG (transparent)",
+                },
+                { type: "divider" },
+                {
+                  key: "import",
+                  icon: <Upload size={14} />,
+                  label: "Import file…",
+                },
+              ],
               onClick: ({ key }) =>
                 key === "import"
                   ? file.current?.click()
@@ -1250,14 +1318,16 @@ export default function App() {
                     ),
             }}
           >
-            <Button
-              type="primary"
-              aria-label="Export or import"
-              className="export-menu"
-              icon={<Download size={14} />}
-            >
-              <span>Export</span> <ChevronDown size={12} />
-            </Button>
+            <Tooltip title="Export / Import" mouseEnterDelay={0.45}>
+              <Button
+                type="primary"
+                aria-label="Export or import"
+                className="export-menu icon-export-btn"
+                icon={<Download size={14} />}
+              >
+                <ChevronDown size={12} />
+              </Button>
+            </Tooltip>
           </Dropdown>
         </div>
       </Layout.Header>
@@ -1269,7 +1339,7 @@ export default function App() {
             active={!panning}
             onClick={() => setHand(false)}
           >
-            <MousePointer2 size={17} />
+            <MousePointer2 size={16} />
           </Tool>
           <Tool
             title="Pan (H or hold Space)"
@@ -1299,68 +1369,88 @@ export default function App() {
           trigger={["click"]}
           menu={{
             items: [
-              { key: "TB", label: "Vertical • Top to bottom" },
-              { key: "LR", label: "Horizontal • Left to right" },
+              {
+                key: "TB",
+                icon: <ArrowDown size={14} />,
+                label: "Vertical (Top to bottom)",
+              },
+              {
+                key: "LR",
+                icon: <ArrowRight size={14} />,
+                label: "Horizontal (Left to right)",
+              },
             ],
             onClick: ({ key }) => runAutoLayout(key as "TB" | "LR"),
           }}
         >
+          <Tooltip title="Auto-layout" mouseEnterDelay={0.45}>
+            <button
+              type="button"
+              className="tool icon-dropdown-btn"
+              aria-label="Auto-layout"
+            >
+              <Network size={16} />
+              <ChevronDown size={11} />
+            </button>
+          </Tooltip>
+        </Dropdown>
+        <Tooltip
+          title={
+            hasFlowShapes
+              ? pageIssues.length
+                ? `Validate flow (${pageIssues.length} issues)`
+                : "Validate flow (No issues)"
+              : "Validate flow"
+          }
+          mouseEnterDelay={0.45}
+        >
           <button
             type="button"
-            className="text-tool"
-            aria-label="Auto-layout"
-            title="Auto-layout"
+            className={
+              "tool validate-btn " + (panel === "validate" ? "active" : "")
+            }
+            aria-label="Validate flow"
+            onClick={() => toggle("validate")}
           >
-            <Network size={16} />
-            <span>Auto-layout</span>
-            <ChevronDown size={12} />
+            <ShieldCheck size={16} />
+            {hasFlowShapes && (
+              <em
+                className={
+                  "val-dot " + (pageIssues.length ? "has-issues" : "ok")
+                }
+              >
+                {pageIssues.length > 0 ? pageIssues.length : ""}
+              </em>
+            )}
           </button>
-        </Dropdown>
-        <button
-          type="button"
-          className={"text-tool " + (panel === "validate" ? "accent" : "")}
-          title="Validate flow"
-          aria-label="Validate flow"
-          onClick={() => toggle("validate")}
-        >
-          <ShieldCheck size={16} />
-          <span>Validate flow</span>
-          {hasFlowShapes && (
-            <em
-              className={
-                "val-pill " + (pageIssues.length ? "has-issues" : "ok")
-              }
-            >
-              {pageIssues.length || "✓"}
-            </em>
-          )}
-        </button>
+        </Tooltip>
         <div className="grow" />
-        <button
-          type="button"
-          className="find-tool text-tool"
+        <Tool
           title={`Find a shape (${findShortcut})`}
-          aria-label="Find a shape"
+          active={panel === "find"}
           onClick={() => setPanel("find")}
         >
-          <Search size={15} />
-          <span>Find a shape</span>
-          <kbd>{findShortcut}</kbd>
-        </button>
-        <button
-          type="button"
-          className={"sim-btn" + (panel === "simulate" ? " active" : "")}
-          title={panel === "simulate" ? "Close simulation" : "Simulate flow"}
-          aria-label="Simulate"
-          onClick={() => toggle("simulate")}
+          <Search size={16} />
+        </Tool>
+        <Tooltip
+          title={panel === "simulate" ? "Stop simulation" : "Simulate flow"}
+          mouseEnterDelay={0.45}
         >
-          {panel === "simulate" ? (
-            <StopIcon size={12} fill="currentColor" />
-          ) : (
-            <Play size={14} />
-          )}
-          <span>{panel === "simulate" ? "Simulating" : "Simulate"}</span>
-        </button>
+          <button
+            type="button"
+            className={
+              "sim-btn icon-sim-btn" + (panel === "simulate" ? " active" : "")
+            }
+            aria-label="Simulate"
+            onClick={() => toggle("simulate")}
+          >
+            {panel === "simulate" ? (
+              <StopIcon size={12} fill="currentColor" />
+            ) : (
+              <Play size={14} fill="currentColor" />
+            )}
+          </button>
+        </Tooltip>
         <i className="divider" />
         <Tool
           title="Toggle inspector"
@@ -1404,24 +1494,13 @@ export default function App() {
                 </Button>
               </div>
             )}
-            <div className="canvas-heading">
-              {!lib && (
+            {!present && !lib && (
+              <div className="canvas-lib-toggle">
                 <Tool title="Open library" onClick={() => showLib(true)}>
                   <PanelLeftOpen size={16} />
                 </Tool>
-              )}
-              <span className="canvas-icon">
-                <Workflow size={17} />
-              </span>
-              <div>
-                <strong>{p.name}</strong>
-                <small>
-                  {p.nodes.length} {p.nodes.length === 1 ? "shape" : "shapes"}{" "}
-                  <b>·</b> {p.edges.length}{" "}
-                  {p.edges.length === 1 ? "connection" : "connections"}
-                </small>
               </div>
-            </div>
+            )}
 
             <ReactFlow<FNode>
               onPaneContextMenu={(e) => context(e, {})}
@@ -1874,13 +1953,15 @@ export default function App() {
           Snap <b>{settings.snap ? "on" : "off"}</b>
         </button>
         <i className="divider" />
-        <button
-          type="button"
-          title="Keyboard shortcuts"
-          onClick={() => setPanel("shortcuts")}
-        >
-          <Keyboard size={14} />
-        </button>
+        <Tooltip title="Keyboard shortcuts">
+          <button
+            type="button"
+            aria-label="Keyboard shortcuts"
+            onClick={() => setPanel("shortcuts")}
+          >
+            <Keyboard size={14} />
+          </button>
+        </Tooltip>
       </footer>
 
       {compact && (

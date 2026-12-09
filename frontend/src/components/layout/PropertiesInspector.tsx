@@ -22,8 +22,6 @@ import {
   CaseSensitive,
   GitCommitHorizontal,
   ArrowLeftRight,
-  Network,
-  Scan,
   Lock,
 } from "lucide-react";
 import { useFlowStore, removeSelection } from "../../store/useFlowStore";
@@ -31,6 +29,7 @@ import {
   shapes,
   names,
   colors,
+  fitNodeSize,
   type Shape,
   type Page,
   type ShapeData,
@@ -86,16 +85,12 @@ export default function PropertiesInspector({
   configure,
   onCollapse,
   onDuplicate,
-  onAutoLayout,
-  onFitView,
 }: {
   page: Page;
   settings: Settings;
   configure: (x: Partial<Settings>) => void;
   onCollapse?: () => void;
   onDuplicate?: () => void;
-  onAutoLayout?: (dir: "TB" | "LR") => void;
-  onFitView?: () => void;
 }) {
   const s = useFlowStore();
   const selectedNodes = page.nodes.filter((nd) => s.selected.includes(nd.id));
@@ -156,7 +151,7 @@ export default function PropertiesInspector({
   const targetNode = e ? page.nodes.find((nd) => nd.id === e.target) : undefined;
 
   return (
-    <Layout.Sider width={284} theme="light" className="inspector">
+    <Layout.Sider width={264} theme="light" className="inspector">
       <div className="pane-heading">
         <span>Inspector</span>
         {onCollapse ? (
@@ -330,9 +325,15 @@ export default function PropertiesInspector({
             </div>
             <Section title="Content">
               <Form.Item label="Label">
-                <Input
+                <Input.TextArea
+                  autoSize={{ minRows: 1, maxRows: 4 }}
                   value={n.data.label}
-                  onChange={(ev) => data({ label: ev.target.value })}
+                  onChange={(ev) =>
+                    update((target) => {
+                      target.data.label = ev.target.value;
+                      fitNodeSize(target);
+                    })
+                  }
                 />
               </Form.Item>
               <div className="field-row" style={{ marginBottom: 8 }}>
@@ -366,6 +367,7 @@ export default function PropertiesInspector({
                         target.width = Math.max(target.width ?? 172, 186);
                         target.height = Math.max(target.height ?? 54, 88);
                       }
+                      fitNodeSize(target);
                     })
                   }
                 />
@@ -379,7 +381,13 @@ export default function PropertiesInspector({
                   min={8}
                   max={64}
                   value={n.data.fontSize}
-                  onChange={(v) => v && data({ fontSize: v })}
+                  onChange={(v) =>
+                    v &&
+                    update((target) => {
+                      target.data.fontSize = v;
+                      fitNodeSize(target);
+                    })
+                  }
                 />
               </div>
               {n.data.shape === "module" && (
@@ -654,39 +662,6 @@ export default function PropertiesInspector({
                 </div>
               ))}
             </Section>
-            {(onAutoLayout || onFitView) && (
-              <Section title="Quick layout">
-                <div className="quick-layout-btns">
-                  {onAutoLayout && (
-                    <>
-                      <Button
-                        size="small"
-                        icon={<Network size={13} />}
-                        onClick={() => onAutoLayout("TB")}
-                      >
-                        Vertical
-                      </Button>
-                      <Button
-                        size="small"
-                        icon={<Network size={13} />}
-                        onClick={() => onAutoLayout("LR")}
-                      >
-                        Horizontal
-                      </Button>
-                    </>
-                  )}
-                  {onFitView && (
-                    <Button
-                      size="small"
-                      icon={<Scan size={13} />}
-                      onClick={onFitView}
-                    >
-                      Fit view
-                    </Button>
-                  )}
-                </div>
-              </Section>
-            )}
             <Section title="Diagram statistics">
               <div className="stats-grid">
                 <div className="stat-box">
