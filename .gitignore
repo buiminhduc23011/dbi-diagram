@@ -6,3 +6,5 @@ obj/
 .vs/
 *.user
 publish/
+publish-win64/
+publish-win64.zip

@@ -3,6 +3,8 @@ import { getNodesBounds, getViewportForBounds } from "@xyflow/react";
 import type { Doc, Page } from "../model";
 import { toMermaid } from "./mermaidConverter";
 export async function download(format: string, d: Doc, p: Page) {
+  const transparent = format.endsWith("-transparent");
+  format = format.split("-")[0];
   let href: string;
   let blob = false;
   if (format === "json" || format === "mmd") {
@@ -29,7 +31,11 @@ export async function download(format: string, d: Doc, p: Page) {
     href = await (format === "svg" ? toSvg : toPng)(element, {
       width,
       height,
-      backgroundColor: "#f4f5f7",
+      backgroundColor: transparent
+        ? undefined
+        : getComputedStyle(document.documentElement)
+            .getPropertyValue("--bg-canvas")
+            .trim(),
       style: {
         width: width + "px",
         height: height + "px",
@@ -39,7 +45,7 @@ export async function download(format: string, d: Doc, p: Page) {
         !(
           n instanceof Element &&
           n.matches(
-            ".quick,.selection-box,.react-flow__handle,.react-flow__resize-control,.remote-cursor",
+            ".quick,.selection-box,.node-resize-line,.node-resize-handle,.react-flow__handle,.react-flow__resize-control,.remote-cursor",
           )
         ),
     });

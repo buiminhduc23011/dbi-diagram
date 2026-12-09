@@ -1,5 +1,13 @@
 import { create } from "zustand";
-import { blank, example, parsePages, type Doc, type Page } from "../model";
+import {
+  uid,
+  type FNode,
+  blank,
+  example,
+  parsePages,
+  type Doc,
+  type Page,
+} from "../model";
 function initial() {
   try {
     const d = JSON.parse(localStorage.getItem("flow.current") || "null") as Doc;
@@ -11,6 +19,7 @@ function initial() {
 }
 const doc = initial();
 type State = {
+  clipboard: { nodes: FNode[]; edges: Page["edges"] };
   doc: Doc;
   pageId: string;
   selected: string[];
@@ -27,6 +36,7 @@ type State = {
   checkpoint: () => void;
 };
 export const useFlowStore = create<State>((set, get) => ({
+  clipboard: { nodes: [], edges: [] },
   doc,
   pageId: doc.pages[0].id,
   selected: doc.pages[0].nodes.some((n) => n.id === "review") ? ["review"] : [],
@@ -105,4 +115,56 @@ export function removeSelection() {
     );
   });
   s.select([]);
+}
+
+export function selectAll() {
+  const p = current();
+  const visible = new Set(p.layers.filter((l) => l.visible).map((l) => l.id));
+  useFlowStore
+    .getState()
+    .select(p.nodes.filter((n) => visible.has(n.data.layer)).map((n) => n.id));
+}
+
+export function copySelection(cut = false) {
+  const s = useFlowStore.getState(),
+    p = current();
+  const nodes = p.nodes.filter(
+    (n) =>
+      s.selected.includes(n.id) &&
+      (!cut || !p.layers.find((l) => l.id === n.data.layer)?.locked),
+  );
+  if (!nodes.length) return;
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = p.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  useFlowStore.setState({ clipboard: structuredClone({ nodes, edges }) });
+  if (cut) removeSelection();
+}
+
+export function pasteSelection(at?: { x: number; y: number }) {
+  const s = useFlowStore.getState(),
+    p = current();
+  const { nodes, edges } = structuredClone(s.clipboard);
+  const layers = p.layers.filter((l) => l.visible && !l.locked);
+  if (!nodes.length || !layers.length) return;
+  const dx = at ? at.x - Math.min(...nodes.map((n) => n.position.x)) : 32;
+  const dy = at ? at.y - Math.min(...nodes.map((n) => n.position.y)) : 32;
+  const ids = new Map(nodes.map((n) => [n.id, uid()]));
+  for (const n of nodes) {
+    n.id = ids.get(n.id)!;
+    n.position.x += dx;
+    n.position.y += dy;
+    if (!layers.some((l) => l.id === n.data.layer)) n.data.layer = layers[0].id;
+  }
+  s.pageEdit((pg) => {
+    pg.nodes.push(...nodes);
+    pg.edges.push(
+      ...edges.map((e) => ({
+        ...e,
+        id: uid(),
+        source: ids.get(e.source)!,
+        target: ids.get(e.target)!,
+      })),
+    );
+  });
+  s.select([...ids.values()]);
 }

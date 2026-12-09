@@ -17,6 +17,7 @@ import {
   ConnectionMode,
   SelectionMode,
   ViewportPortal,
+  MarkerType,
   useReactFlow,
   useViewport,
   type NodeChange,
@@ -44,6 +45,7 @@ import {
   Network,
   ShieldCheck,
   Play,
+  Square as StopIcon,
   Minus,
   Plus,
   Scan,
@@ -61,26 +63,50 @@ import {
   BetweenHorizontalStart,
   BetweenVerticalStart,
   SlidersHorizontal,
+  Copy,
+  Trash2,
+  Tag,
+  ArrowLeftRight,
+  Sparkles,
 } from "lucide-react";
-import { useFlowStore, current, removeSelection } from "./store/useFlowStore";
+import {
+  useFlowStore,
+  current,
+  selectAll,
+  copySelection,
+  pasteSelection,
+  removeSelection,
+} from "./store/useFlowStore";
 import {
   blank,
   node,
   edge,
   uid,
   shapes,
+  names,
+  colors,
   parsePages,
   type Shape,
   type FNode,
 } from "./model";
+import { useTheme } from "./theme/useTheme";
+import { TemplateGallery } from "./components/TemplateGallery";
+import { ContextMenu } from "./components/ContextMenu";
 import CustomShapeNode from "./components/nodes/CustomShapeNode";
 import ShapePalette from "./components/layout/ShapePalette";
-import PropertiesInspector from "./components/layout/PropertiesInspector";
-import { Panels } from "./components/panels/Panels";
+import PropertiesInspector, {
+  swatches,
+} from "./components/layout/PropertiesInspector";
+import {
+  Panels,
+  DOCKED_PANELS,
+  type SimState,
+} from "./components/panels/Panels";
 import ShapeFinder from "./components/panels/ShapeFinder";
 import { addStarter } from "./utils/starterFlow";
 import { layout } from "./utils/autoLayout";
 import { download } from "./utils/exportUtils";
+import { issues } from "./utils/flowValidator";
 import { fromMermaid } from "./utils/mermaidConverter";
 import {
   save,
@@ -92,6 +118,7 @@ import {
   type Remote,
 } from "./api/diagramApi";
 import { connect } from "./api/signalrClient";
+
 function applyDelta<T extends { id: string }>(
   base: T[],
   updates: T[],
@@ -102,6 +129,7 @@ function applyDelta<T extends { id: string }>(
   for (const v of updates) byId.set(v.id, v);
   return [...byId.values()];
 }
+
 function diff<T extends { id: string }>(before: T[], after: T[]) {
   const byId = new Map(before.map((v) => [v.id, v]));
   const ids = new Set(after.map((v) => v.id));
@@ -112,29 +140,45 @@ function diff<T extends { id: string }>(before: T[], after: T[]) {
     removed: before.filter((v) => !ids.has(v.id)).map((v) => v.id),
   };
 }
+
+const darkFills: Record<Shape, string> = {
+  terminal: "#194237",
+  process: "#203959",
+  decision: "#52421e",
+  io: "#3c3154",
+  module: "#293951",
+  database: "#383151",
+  group: "#243347",
+};
 const types = { shape: CustomShapeNode };
 const compactScreen = window.matchMedia("(max-width: 760px)");
 const findShortcut = /Mac|iPhone|iPad/.test(navigator.platform)
   ? "⌘ K"
   : "Ctrl K";
+
 function Tool({
   title,
   onClick,
   children,
   active = false,
   disabled = false,
+  danger = false,
 }: {
   title: string;
   onClick: () => void;
   children: React.ReactNode;
   active?: boolean;
   disabled?: boolean;
+  danger?: boolean;
 }) {
   return (
-    <Tooltip title={title} mouseEnterDelay={0.5}>
+    <Tooltip title={title} mouseEnterDelay={0.45}>
       <button
+        type="button"
         aria-label={title}
-        className={"tool " + (active ? "active" : "")}
+        className={
+          "tool" + (active ? " active" : "") + (danger ? " danger" : "")
+        }
         disabled={disabled}
         onClick={onClick}
       >
@@ -143,10 +187,18 @@ function Tool({
     </Tooltip>
   );
 }
-function Zoom() {
+
+function Zoom({ onReset }: { onReset: () => void }) {
   const { zoom } = useViewport();
-  return <span className="zoom-value">{Math.round(zoom * 100)}%</span>;
+  return (
+    <Tooltip title="Reset zoom to 100%" mouseEnterDelay={0.45}>
+      <button type="button" className="zoom-value" onClick={onReset}>
+        {Math.round(zoom * 100)}%
+      </button>
+    </Tooltip>
+  );
 }
+
 export default function App() {
   const s = useFlowStore(),
     p = current(),
@@ -158,7 +210,12 @@ export default function App() {
     [desktopInspector, setDesktopInspector] = useState(true),
     [mobilePane, setMobilePane] = useState(""),
     [hand, setHand] = useState(false),
-    [token, setToken] = useState(""),
+    [spacePan, setSpacePan] = useState(false),
+    [sim, setSim] = useState<SimState>({
+      activeNode: "",
+      visitedNodes: [],
+      visitedEdges: [],
+    }),
     [status, setStatus] = useState("Saving"),
     [settings, configure] = useState({
       grid: 16,
@@ -172,7 +229,46 @@ export default function App() {
       id: string;
       x: number;
       y: number;
+      draft: string;
     } | null>(null);
+
+  const { dark, toggle: toggleTheme } = useTheme();
+  const [present, setPresent] = useState(false);
+  const laneDrag = useRef<{ group: FNode; members: FNode[] } | null>(null);
+  function lanePositions(position: XYPosition) {
+    const result: Record<string, XYPosition> = {};
+    const lane = laneDrag.current;
+    if (lane)
+      for (const n of lane.members)
+        result[n.id] = {
+          x: n.position.x + position.x - lane.group.position.x,
+          y: n.position.y + position.y - lane.group.position.y,
+        };
+    return result;
+  }
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    page: string;
+    node?: string;
+    edge?: string;
+  } | null>(null);
+  const [simRequest, setSimRequest] = useState(0);
+  function context(
+    event: { preventDefault(): void; clientX: number; clientY: number },
+    target: { node?: string; edge?: string },
+  ) {
+    event.preventDefault();
+    if (present) return;
+    if (target.node && !s.selected.includes(target.node))
+      s.select([target.node]);
+    if (target.edge) s.select([], target.edge);
+    setMenu({ x: event.clientX, y: event.clientY, page: p.id, ...target });
+  }
+  useEffect(() => {
+    setMenu(null);
+    setSimRequest(0);
+  }, [p.id, s.doc.id]);
   const [preview, setPreview] = useState<{
     page: string;
     nodes: FNode[];
@@ -191,14 +287,29 @@ export default function App() {
     focusTarget = useRef<FNode | null>(null),
     [viewRequest, requestView] = useState(0),
     dragging = useRef(false);
+
   const lib = compact ? mobilePane === "library" : desktopLib;
   const inspect = compact ? mobilePane === "inspector" : desktopInspector;
+  const panning = hand || spacePan;
+  const pageIssues = useMemo(() => issues(p), [p]);
+
   const showLib = (open: boolean) =>
     compact ? setMobilePane(open ? "library" : "") : setDesktopLib(open);
-  const showInspector = (open: boolean) =>
-    compact
-      ? setMobilePane(open ? "inspector" : "")
-      : setDesktopInspector(open);
+
+  const showInspector = (open: boolean) => {
+    if (compact) {
+      if (open && DOCKED_PANELS.has(panel)) setPanel("");
+      setMobilePane(open ? "inspector" : "");
+    } else {
+      if (DOCKED_PANELS.has(panel)) {
+        setPanel("");
+        setDesktopInspector(true);
+      } else {
+        setDesktopInspector(open);
+      }
+    }
+  };
+
   useEffect(() => {
     const resize = () => {
       setCompact(compactScreen.matches);
@@ -207,6 +318,7 @@ export default function App() {
     compactScreen.addEventListener("change", resize);
     return () => compactScreen.removeEventListener("change", resize);
   }, []);
+
   const flush = useCallback(() => {
     const d = useFlowStore.getState().doc;
     chain.current = chain.current
@@ -235,6 +347,7 @@ export default function App() {
       });
     return chain.current;
   }, [message]);
+
   useEffect(() => {
     try {
       cache(s.doc);
@@ -246,6 +359,7 @@ export default function App() {
     const t = setTimeout(flush, 650);
     return () => clearTimeout(t);
   }, [s.doc, retry, flush]);
+
   useEffect(() => {
     const online = () => tick((i) => i + 1);
     window.addEventListener("online", online);
@@ -257,6 +371,7 @@ export default function App() {
       clearInterval(timer);
     };
   }, []);
+
   useEffect(() => {
     const h = connect();
     hub.current = h;
@@ -348,6 +463,7 @@ export default function App() {
       setDrag({});
     };
   }, [s.doc.id]);
+
   useEffect(() => {
     const t = setTimeout(() => {
       const target = focusTarget.current;
@@ -368,11 +484,19 @@ export default function App() {
     }, 80);
     return () => clearTimeout(t);
   }, [p.id, s.doc.id, viewRequest]);
+
   const fit = () => rf.fitView({ padding: 0.23, maxZoom: 1.1, duration: 250 });
+
+  const runAutoLayout = (dir: "TB" | "LR") => {
+    s.pageEdit((pg) => layout(pg, dir));
+    setTimeout(fit, 70);
+  };
+
   const connected = (event: string, ...args: unknown[]) => {
     if (hub.current?.state === "Connected")
       void hub.current.invoke(event, s.doc.id, ...args).catch(() => {});
   };
+
   const add = (shape: Shape, pos?: XYPosition) => {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
@@ -438,9 +562,12 @@ export default function App() {
     s.select([n.id]);
     if (compact) setMobilePane("");
   };
-  const duplicate = () => {
-    const ids = new Map(s.selected.map((id) => [id, uid()]));
-    s.pageEdit((p) => {
+
+  const duplicate = useCallback(() => {
+    const st = useFlowStore.getState();
+    if (!st.selected.length) return;
+    const ids = new Map(st.selected.map((id) => [id, uid()]));
+    st.pageEdit((p) => {
       p.nodes.push(
         ...p.nodes
           .filter((n) => ids.has(n.id))
@@ -461,31 +588,63 @@ export default function App() {
           })),
       );
     });
-    s.select([...ids.values()]);
-  };
+    st.select([...ids.values()]);
+  }, []);
+
   useEffect(() => {
     const shortcuts = () => setPanel("shortcuts");
+    const isModalPanel =
+      panel === "templates" ||
+      panel === "find" ||
+      panel === "workspace" ||
+      panel === "shortcuts" ||
+      !!mobilePane;
+
     const key = (e: KeyboardEvent) => {
       if (panel === "find" && e.key === "Escape") {
         e.preventDefault();
         setPanel("");
         return;
       }
-      if (
-        (e.target as HTMLElement).closest(
-          "input,textarea,[contenteditable],.ant-select,.ant-modal,.ant-drawer",
-        )
-      )
+      const inEditable = !!(e.target as HTMLElement)?.closest?.(
+        "input,textarea,[contenteditable],.ant-select,.ant-modal",
+      );
+      if (inEditable) return;
+      if (present) {
+        if (e.key === "Escape") {
+          setPresent(false);
+          setPanel("");
+        }
         return;
+      }
+
+      if (e.code === "Space" && !isModalPanel) {
+        if (!(e.target as HTMLElement)?.closest?.("button")) {
+          e.preventDefault();
+          setSpacePan(true);
+          return;
+        }
+      }
+
       const ctrl = e.ctrlKey || e.metaKey,
         k = e.key.toLowerCase();
-      if (ctrl && k === "k" && !panel && !mobilePane) {
+
+      if (ctrl && k === "k" && !isModalPanel) {
         e.preventDefault();
         setPanel("find");
-      } else if (panel || mobilePane) {
-        if (k === "escape" && panel === "mermaid") setPanel("");
         return;
-      } else if (ctrl && ["z", "y", "s", "d"].includes(k)) {
+      }
+
+      if (isModalPanel || menu) return;
+
+      if (ctrl && ["a", "c", "x", "v"].includes(k)) {
+        e.preventDefault();
+        if (k === "a") selectAll();
+        else if (k === "v") pasteSelection();
+        else copySelection(k === "x");
+        return;
+      }
+      if (ctrl && ["z", "y", "s", "d"].includes(k)) {
         e.preventDefault();
         if (k === "s") void flush();
         if (k === "d") duplicate();
@@ -493,19 +652,32 @@ export default function App() {
       } else if (k === "delete" || k === "backspace") {
         e.preventDefault();
         removeSelection();
-      } else if (k === "h" || k === "v") setHand(k === "h");
-      else if (k === "escape") {
-        setPanel("");
-        s.select([]);
+      } else if (k === "h" || k === "v") {
+        setHand(k === "h");
+      } else if (k === "escape") {
+        if (edgeEdit) setEdgeEdit(null);
+        else if (s.selected.length || s.edgeId) s.select([]);
+        else if (panel) setPanel("");
       }
     };
+
+    const keyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") setSpacePan(false);
+    };
+    const clearSpace = () => setSpacePan(false);
+
     window.addEventListener("shortcuts", shortcuts);
     window.addEventListener("keydown", key);
+    window.addEventListener("keyup", keyUp);
+    window.addEventListener("blur", clearSpace);
     return () => {
       window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", keyUp);
+      window.removeEventListener("blur", clearSpace);
       window.removeEventListener("shortcuts", shortcuts);
     };
-  }, [s, flush, panel, mobilePane]);
+  }, [s, flush, duplicate, panel, mobilePane, edgeEdit, present, menu]);
+
   useEffect(() => {
     const prior = previous.current;
     previous.current = s.doc;
@@ -527,28 +699,60 @@ export default function App() {
         removedEdges: es.removed,
       });
   }, [s.doc]);
+
   useEffect(() => {
     if (!preview) return;
     const timeout = setTimeout(() => setPreview(null), 4000);
     return () => clearTimeout(timeout);
   }, [preview]);
+
   const visiblePage = preview?.page === p.id ? preview : p;
+  const visitedNodeSet = useMemo(
+    () => new Set(sim.visitedNodes),
+    [sim.visitedNodes],
+  );
+  const visitedEdgeSet = useMemo(
+    () => new Set(sim.visitedEdges),
+    [sim.visitedEdges],
+  );
+
   const nodes = useMemo(
     () =>
       visiblePage.nodes.map((n) => {
         const layer = p.layers.find((l) => l.id === n.data.layer);
+        const isActive = sim.activeNode === n.id;
+        const isVisited = !isActive && visitedNodeSet.has(n.id);
         return {
           ...n,
+          data:
+            dark && n.data.fill === colors[n.data.shape][0]
+              ? { ...n.data, fill: darkFills[n.data.shape] }
+              : n.data,
           position: drag[n.id] ?? n.position,
           selected: s.selected.includes(n.id),
           hidden: layer?.visible === false,
-          draggable: !layer?.locked,
-          connectable: !layer?.locked,
-          className: token === n.id ? "running" : "",
+          draggable: !present && !layer?.locked,
+          connectable: !present && !layer?.locked,
+          zIndex: n.data.shape === "group" ? -1 : isActive ? 5 : undefined,
+          className:
+            (dark && n.data.fill === colors[n.data.shape][0]
+              ? "dark-shape "
+              : "") +
+            (isActive ? "sim-active" : isVisited ? "sim-visited" : ""),
         };
       }),
-    [p, visiblePage, drag, s.selected, token],
+    [
+      present,
+      dark,
+      p,
+      visiblePage,
+      drag,
+      s.selected,
+      sim.activeNode,
+      visitedNodeSet,
+    ],
   );
+
   const hiddenIds = useMemo(() => {
     const layers = new Set(p.layers.filter((l) => !l.visible).map((l) => l.id));
     return new Set(
@@ -557,15 +761,38 @@ export default function App() {
         .map((n) => n.id),
     );
   }, [p.layers, visiblePage.nodes]);
+
   const edges = useMemo(
     () =>
-      visiblePage.edges.map((e) => ({
-        ...e,
-        hidden: hiddenIds.has(e.source) || hiddenIds.has(e.target),
-        selected: e.id === s.edgeId,
-      })),
-    [visiblePage.edges, hiddenIds, s.edgeId],
+      visiblePage.edges.map((e) => {
+        const isSelected = e.id === s.edgeId;
+        const isSimEdge = visitedEdgeSet.has(e.id);
+        const strokeColor = isSimEdge
+          ? "#2563eb"
+          : isSelected
+            ? "#2563eb"
+            : (e.style?.stroke ?? "#778398");
+        return {
+          ...e,
+          hidden: hiddenIds.has(e.source) || hiddenIds.has(e.target),
+          selected: isSelected,
+          animated: isSimEdge || e.animated,
+          style: {
+            ...e.style,
+            stroke: strokeColor,
+            strokeWidth: isSimEdge || isSelected ? 2.4 : 1.6,
+          },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: strokeColor,
+            width: 15,
+            height: 15,
+          },
+        };
+      }),
+    [visiblePage.edges, hiddenIds, s.edgeId, visitedEdgeSet],
   );
+
   function changes(cs: NodeChange<FNode>[]) {
     const sel = cs.filter((c) => c.type === "select");
     if (sel.length) {
@@ -578,6 +805,9 @@ export default function App() {
       const positions: Record<string, XYPosition> = {};
       for (const c of ps)
         if (c.type === "position" && c.position) positions[c.id] = c.position;
+      const groupId = laneDrag.current?.group.id;
+      if (groupId && positions[groupId])
+        Object.assign(positions, lanePositions(positions[groupId]));
       setDrag((old) => ({ ...old, ...positions }));
       if (Date.now() - moveAt.current > 65) {
         connected("Delta", p.id, { positions });
@@ -585,6 +815,7 @@ export default function App() {
       }
     }
   }
+
   function align(i: number) {
     const targets = p.nodes.filter(
       (n) =>
@@ -618,17 +849,228 @@ export default function App() {
       }),
     );
   }
-  const toggle = (v: string) => setPanel(panel === v ? "" : v);
+
+  const toggle = (v: string) => {
+    if (v === "simulate") setSimRequest(0);
+    setPanel(panel === v ? "" : v);
+  };
+
+  const openEdgeEditor = (
+    edgeObj: Edge,
+    clientX?: number,
+    clientY?: number,
+  ) => {
+    const rect = canvas.current?.getBoundingClientRect();
+    const x = Math.min(
+      window.innerWidth - 230,
+      Math.max(
+        16,
+        (clientX ?? (rect ? rect.left + rect.width / 2 : 400)) - 105,
+      ),
+    );
+    const y = Math.min(
+      window.innerHeight - 110,
+      Math.max(60, (clientY ?? (rect ? rect.top + 88 : 160)) - 22),
+    );
+    setEdgeEdit({
+      id: edgeObj.id,
+      x,
+      y,
+      draft: String(edgeObj.label ?? ""),
+    });
+  };
+
+  const commitEdgeEdit = (value: string) => {
+    if (!edgeEdit) return;
+    const targetId = edgeEdit.id;
+    s.pageEdit((pg) => {
+      const target = pg.edges.find((e) => e.id === targetId);
+      if (target) target.label = value.trim();
+    });
+    setEdgeEdit(null);
+  };
+
+  function menuItems() {
+    if (!menu) return [];
+    const pos = rf.screenToFlowPosition({ x: menu.x, y: menu.y });
+    const n = p.nodes.find((n) => n.id === menu.node);
+    const line = p.edges.find((e) => e.id === menu.edge);
+    const item = (label: string, onClick: () => void, disabled = false) => ({
+      key: label,
+      label,
+      onClick,
+      disabled,
+    });
+    const group = (
+      label: string,
+      children: ReturnType<typeof item>[],
+      disabled = false,
+    ) => ({ key: label, label, children, disabled });
+    const layer = p.layers.find((l) => l.visible && !l.locked);
+    if (n) {
+      const locked = p.layers.find((l) => l.id === n.data.layer)?.locked;
+      return [
+        item(
+          "Edit label",
+          () =>
+            document
+              .querySelector(
+                `.react-flow__node[data-id="${CSS.escape(n.id)}"] .shape-node`,
+              )
+              ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+          locked,
+        ),
+        group(
+          "Change shape",
+          shapes.map((shape) =>
+            item(names[shape], () =>
+              s.pageEdit((pg) => {
+                const dst = pg.nodes.find((v) => v.id === n.id)!;
+                const defaults = node(shape, dst.data.label, 0, 0);
+                Object.assign(dst, {
+                  width: defaults.width,
+                  height: defaults.height,
+                });
+                Object.assign(dst.data, {
+                  shape,
+                  fill: defaults.data.fill,
+                  stroke: defaults.data.stroke,
+                  dashed: defaults.data.dashed,
+                });
+              }),
+            ),
+          ),
+          locked,
+        ),
+        item(
+          "Simulate from here",
+          () => {
+            s.select([n.id]);
+            setSimRequest((i) => i + 1);
+            setPanel("simulate");
+          },
+          n.data.shape === "group",
+        ),
+        item("Copy", () => copySelection()),
+        item("Cut", () => copySelection(true), locked),
+        item("Duplicate", duplicate, locked),
+        group(
+          "Move to layer",
+          p.layers.map((l) => ({
+            ...item(
+              l.name,
+              () =>
+                s.pageEdit((pg) => {
+                  pg.nodes.find((v) => v.id === n.id)!.data.layer = l.id;
+                }),
+              l.locked,
+            ),
+            key: l.id,
+          })),
+          locked,
+        ),
+        item("Delete", removeSelection, locked),
+      ];
+    }
+    if (line) {
+      const change = (fn: (e: Edge) => void) =>
+        s.pageEdit((pg) => fn(pg.edges.find((e) => e.id === line.id)!));
+      return [
+        item(
+          "Insert step here",
+          () =>
+            s.pageEdit((pg) => {
+              const step = node("process", "Process", pos.x - 86, pos.y - 27);
+              step.data.layer = layer!.id;
+              pg.nodes.push(step);
+              const original = pg.edges.find((e) => e.id === line.id)!;
+              pg.edges.push({
+                ...original,
+                id: uid(),
+                label: "",
+                source: step.id,
+                sourceHandle: "bottom",
+              });
+              original.target = step.id;
+              original.targetHandle = "top";
+            }),
+          !layer,
+        ),
+        group(
+          "Label",
+          ["Yes", "No"]
+            .map((v) =>
+              item(v, () =>
+                change((e) => {
+                  e.label = v;
+                }),
+              ),
+            )
+            .concat(
+              item("Custom?", () => openEdgeEditor(line, menu.x, menu.y)),
+            ),
+        ),
+        item("Reverse direction", () =>
+          change((e) => {
+            [e.source, e.target] = [e.target, e.source];
+            [e.sourceHandle, e.targetHandle] = [e.targetHandle, e.sourceHandle];
+          }),
+        ),
+        group(
+          "Route",
+          ["SmoothStep", "Straight", "Bezier"].map((v) =>
+            item(v, () =>
+              change((e) => {
+                e.type = v === "Bezier" ? "default" : v.toLowerCase();
+              }),
+            ),
+          ),
+        ),
+        item("Delete connection", removeSelection),
+      ];
+    }
+    return [
+      group(
+        "Add shape",
+        shapes.map((shape) => item(names[shape], () => add(shape, pos))),
+        !layer,
+      ),
+      item(
+        "Paste here",
+        () => pasteSelection(pos),
+        !s.clipboard.nodes.length || !layer,
+      ),
+      item("Select all", selectAll),
+      group("Auto-layout", [
+        item("Vertical", () => runAutoLayout("TB")),
+        item("Horizontal", () => runAutoLayout("LR")),
+      ]),
+      item("Fit view", fit),
+    ];
+  }
   const palette = (
-    <ShapePalette page={p} onAdd={add} onCollapse={() => showLib(false)} />
+    <ShapePalette
+      onTemplates={() => {
+        setMobilePane("");
+        setPanel("templates");
+      }}
+      page={p}
+      onAdd={add}
+      onCollapse={() => showLib(false)}
+    />
   );
   const inspector = (
     <PropertiesInspector
       page={p}
       settings={settings}
       configure={(v) => configure({ ...settings, ...v })}
+      onCollapse={!compact ? () => showInspector(false) : undefined}
+      onDuplicate={duplicate}
+      onAutoLayout={runAutoLayout}
+      onFitView={fit}
     />
   );
+
   const SaveIcon =
     status === "Saved"
       ? CircleCheck
@@ -637,12 +1079,14 @@ export default function App() {
         : status === "Saved locally"
           ? CloudOff
           : TriangleAlert;
+
   const saveBadge = (
     <span className="save-status" data-status={status} role="status">
       <SaveIcon size={14} />
       {status}
     </span>
   );
+
   function startFlow(kind: "linear" | "decision") {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
@@ -653,6 +1097,7 @@ export default function App() {
     s.select([]);
     requestAnimationFrame(() => rf.fitView({ maxZoom: 1.1, padding: 0.3 }));
   }
+
   async function importFile(f?: File) {
     if (!f) return;
     try {
@@ -673,21 +1118,47 @@ export default function App() {
       message.error(String(e));
     }
   }
+
+  const selectedEdge = s.edgeId
+    ? p.edges.find((ed) => ed.id === s.edgeId)
+    : undefined;
+  const singleNode =
+    s.selected.length === 1
+      ? p.nodes.find((nd) => nd.id === s.selected[0])
+      : undefined;
+  const hasFlowShapes = p.nodes.some((n) => n.data.shape !== "group");
+
   return (
-    <Layout className="studio" hasSider={false}>
+    <Layout
+      className={present ? "studio presenting" : "studio"}
+      hasSider={false}
+    >
+      {panel === "templates" && (
+        <TemplateGallery close={() => setPanel("")} fit={fit} />
+      )}
+      {menu?.page === p.id && (
+        <ContextMenu
+          {...menu}
+          close={() => setMenu(null)}
+          items={menuItems()}
+        />
+      )}
       <Layout.Header className="header">
         <div className="brand">
           <span className="logo">
-            <Workflow size={22} />
+            <img src="/icon.png" alt="DBI" width={29} height={29} />
           </span>
           <span className="brand-name">Flow Studio</span>
         </div>
         <i className="divider" />
         <button
-          className="workspace-link"
+          type="button"
+          className={
+            "workspace-link" + (panel === "workspace" ? " accent" : "")
+          }
           onClick={() => {
             void flush();
-            setPanel("workspace");
+            toggle("workspace");
           }}
         >
           <FolderOpen size={16} />
@@ -709,7 +1180,28 @@ export default function App() {
         </Typography.Text>
         {!compact && saveBadge}
         <div className="header-right">
+          <Button
+            size="small"
+            onClick={() => {
+              setPresent(true);
+              setMenu(null);
+              setPanel("");
+              setMobilePane("");
+              s.select([]);
+              requestAnimationFrame(fit);
+            }}
+          >
+            Present
+          </Button>
+          <Button
+            size="small"
+            aria-label="Toggle color theme"
+            onClick={toggleTheme}
+          >
+            {dark ? "Light" : "Dark"}
+          </Button>
           <button
+            type="button"
             aria-label="Mermaid code"
             className={"text-tool " + (panel === "mermaid" ? "accent" : "")}
             onClick={() => toggle("mermaid")}
@@ -717,7 +1209,11 @@ export default function App() {
             <Code2 size={16} />
             <span>Mermaid</span>
           </button>
-          <Tool title="Version history" onClick={() => setPanel("history")}>
+          <Tool
+            title="Version history"
+            active={panel === "history"}
+            onClick={() => toggle("history")}
+          >
             <History size={17} />
           </Tool>
           <Dropdown
@@ -735,7 +1231,17 @@ export default function App() {
                       "Mermaid code",
                     ][i],
                 }))
-                .concat([{ key: "import", label: "Import file…" }]),
+                .concat([
+                  {
+                    key: "png-transparent",
+                    label: "PNG ? Transparent background",
+                  },
+                  {
+                    key: "svg-transparent",
+                    label: "SVG ? Transparent background",
+                  },
+                  { key: "import", label: "Import file…" },
+                ]),
               onClick: ({ key }) =>
                 key === "import"
                   ? file.current?.click()
@@ -755,16 +1261,21 @@ export default function App() {
           </Dropdown>
         </div>
       </Layout.Header>
+
       <div className="command-bar">
         <div className="tool-pair">
           <Tool
             title="Select (V)"
-            active={!hand}
+            active={!panning}
             onClick={() => setHand(false)}
           >
             <MousePointer2 size={17} />
           </Tool>
-          <Tool title="Pan (H)" active={hand} onClick={() => setHand(true)}>
+          <Tool
+            title="Pan (H or hold Space)"
+            active={panning}
+            onClick={() => setHand(true)}
+          >
             <Hand size={16} />
           </Tool>
         </div>
@@ -791,13 +1302,11 @@ export default function App() {
               { key: "TB", label: "Vertical • Top to bottom" },
               { key: "LR", label: "Horizontal • Left to right" },
             ],
-            onClick: ({ key }) => {
-              s.pageEdit((p) => layout(p, key as "TB" | "LR"));
-              setTimeout(fit, 70);
-            },
+            onClick: ({ key }) => runAutoLayout(key as "TB" | "LR"),
           }}
         >
           <button
+            type="button"
             className="text-tool"
             aria-label="Auto-layout"
             title="Auto-layout"
@@ -808,48 +1317,70 @@ export default function App() {
           </button>
         </Dropdown>
         <button
-          className="text-tool"
+          type="button"
+          className={"text-tool " + (panel === "validate" ? "accent" : "")}
           title="Validate flow"
           aria-label="Validate flow"
-          onClick={() => setPanel("validate")}
+          onClick={() => toggle("validate")}
         >
           <ShieldCheck size={16} />
           <span>Validate flow</span>
+          {hasFlowShapes && (
+            <em
+              className={
+                "val-pill " + (pageIssues.length ? "has-issues" : "ok")
+              }
+            >
+              {pageIssues.length || "✓"}
+            </em>
+          )}
         </button>
         <div className="grow" />
         <button
+          type="button"
           className="find-tool text-tool"
           title={`Find a shape (${findShortcut})`}
           aria-label="Find a shape"
           onClick={() => setPanel("find")}
         >
-          <Search size={16} />
+          <Search size={15} />
           <span>Find a shape</span>
           <kbd>{findShortcut}</kbd>
         </button>
         <button
-          className="sim-btn"
-          title="Simulate"
+          type="button"
+          className={"sim-btn" + (panel === "simulate" ? " active" : "")}
+          title={panel === "simulate" ? "Close simulation" : "Simulate flow"}
           aria-label="Simulate"
           onClick={() => toggle("simulate")}
         >
-          <Play size={14} />
-          <span>Simulate</span>
+          {panel === "simulate" ? (
+            <StopIcon size={12} fill="currentColor" />
+          ) : (
+            <Play size={14} />
+          )}
+          <span>{panel === "simulate" ? "Simulating" : "Simulate"}</span>
         </button>
         <i className="divider" />
-        <Tool title="Toggle inspector" onClick={() => showInspector(!inspect)}>
+        <Tool
+          title="Toggle inspector"
+          active={inspect && (compact || !DOCKED_PANELS.has(panel))}
+          onClick={() => showInspector(!inspect)}
+        >
           <SlidersHorizontal size={16} />
         </Tool>
       </div>
+
       <Layout className="work" hasSider>
-        {!compact && lib && palette}
+        {!present && !compact && lib && palette}
         <Layout.Content className="center">
           <div
-            className="canvas"
+            className={"canvas" + (panning ? " is-panning" : "")}
             ref={canvas}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
+              if (present) return;
               const k = e.dataTransfer.getData("shape") as Shape;
               if (shapes.includes(k))
                 add(k, rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
@@ -865,6 +1396,14 @@ export default function App() {
               }
             }}
           >
+            {present && (
+              <div className="present-controls">
+                <Button onClick={() => toggle("simulate")}>Simulate</Button>
+                <Button onClick={() => setPresent(false)}>
+                  Exit presentation
+                </Button>
+              </div>
+            )}
             <div className="canvas-heading">
               {!lib && (
                 <Tool title="Open library" onClick={() => showLib(true)}>
@@ -877,11 +1416,18 @@ export default function App() {
               <div>
                 <strong>{p.name}</strong>
                 <small>
-                  {p.nodes.length} shapes <b>·</b> {p.edges.length} connections
+                  {p.nodes.length} {p.nodes.length === 1 ? "shape" : "shapes"}{" "}
+                  <b>·</b> {p.edges.length}{" "}
+                  {p.edges.length === 1 ? "connection" : "connections"}
                 </small>
               </div>
             </div>
+
             <ReactFlow<FNode>
+              onPaneContextMenu={(e) => context(e, {})}
+              onNodeContextMenu={(e, n) => context(e, { node: n.id })}
+              onEdgeContextMenu={(e, line) => context(e, { edge: line.id })}
+              colorMode={dark ? "dark" : "light"}
               nodes={nodes}
               edges={edges}
               nodeTypes={types}
@@ -902,14 +1448,34 @@ export default function App() {
               }
               onEdgeClick={(_, e) => s.select([], e.id)}
               onEdgeDoubleClick={(ev, e) => {
+                if (present) return;
                 s.select([], e.id);
-                setEdgeEdit({ id: e.id, x: ev.clientX, y: ev.clientY });
+                openEdgeEditor(e, ev.clientX, ev.clientY);
               }}
               onPaneClick={() => {
                 s.select([]);
                 setEdgeEdit(null);
               }}
-              onNodeDragStart={() => {
+              onNodeDragStart={(event, n) => {
+                const group = p.nodes.find((v) => v.id === n.id);
+                laneDrag.current = null;
+                if (group?.data.shape === "group" && !event.altKey) {
+                  const { x, y } = group.position;
+                  const members = p.nodes.filter(
+                    (v) =>
+                      v.id !== group.id &&
+                      p.layers.some(
+                        (l) => l.id === v.data.layer && l.visible && !l.locked,
+                      ) &&
+                      v.position.x >= x &&
+                      v.position.y >= y &&
+                      v.position.x + (v.width ?? 172) <=
+                        x + (group.width ?? 320) &&
+                      v.position.y + (v.height ?? 54) <=
+                        y + (group.height ?? 160),
+                  );
+                  laneDrag.current = { group, members };
+                }
                 dragging.current = true;
               }}
               onNodeDrag={(_, n) => {
@@ -923,7 +1489,7 @@ export default function App() {
                       o.id !== n.id &&
                       Math.abs(o.position.y - n.position.y) < 6,
                   )?.position.y;
-                setGuide({ x, y });
+                setGuide(laneDrag.current ? {} : { x, y });
               }}
               onNodeDragStop={(_, n, dragged) => {
                 s.pageEdit((pg) => {
@@ -941,7 +1507,17 @@ export default function App() {
                           : {}),
                       };
                   }
+                  const group = pg.nodes.find(
+                    (v) => v.id === laneDrag.current?.group.id,
+                  );
+                  if (group) {
+                    const positions = lanePositions(group.position);
+                    for (const child of pg.nodes)
+                      if (positions[child.id])
+                        child.position = positions[child.id];
+                  }
                 });
+                laneDrag.current = null;
                 setDrag({});
                 setGuide({});
                 dragging.current = false;
@@ -953,9 +1529,10 @@ export default function App() {
                     pg.viewport = v;
                   }, false);
               }}
-              panOnDrag={hand ? true : [1, 2]}
-              nodesDraggable={!hand}
-              selectionOnDrag={!hand}
+              elementsSelectable={!present}
+              panOnDrag={panning || present ? [0, 1] : [1]}
+              nodesDraggable={!panning}
+              selectionOnDrag={!present && !panning}
               selectionMode={SelectionMode.Partial}
               snapToGrid={settings.snap}
               snapGrid={[settings.grid, settings.grid]}
@@ -968,17 +1545,19 @@ export default function App() {
                   variant={BackgroundVariant.Dots}
                   gap={settings.grid}
                   size={1.2}
-                  color="#c9ced8"
+                  color="var(--dot-grid)"
                 />
               )}
-              {settings.map && (
+              {!present && settings.map && (
                 <MiniMap
                   pannable
                   zoomable
                   nodeColor={(n) => String(n.data.fill)}
                   nodeStrokeColor={(n) => String(n.data.stroke)}
                   nodeStrokeWidth={2}
-                  maskColor="rgba(225,230,237,.48)"
+                  maskColor={
+                    dark ? "rgba(5,12,23,.55)" : "rgba(225,230,237,.48)"
+                  }
                   position="bottom-right"
                 />
               )}
@@ -1003,22 +1582,27 @@ export default function App() {
                   ))}
               </ViewportPortal>
             </ReactFlow>
+
             {p.nodes.length === 0 && (
               <section className="starter-card" aria-label="Start a flow">
                 <h2>Start your flow</h2>
-                <p>Choose a starter or add a shape from the library.</p>
+                <p>Choose a template or add shapes from the library.</p>
                 <div className="starter-options">
-                  <button onClick={() => startFlow("linear")}>
+                  <button onClick={() => setPanel("templates")}>
+                    Templates
+                  </button>
+                  <button type="button" onClick={() => startFlow("linear")}>
                     <ListTree size={21} />
                     Linear process
                   </button>
-                  <button onClick={() => startFlow("decision")}>
+                  <button type="button" onClick={() => startFlow("decision")}>
                     <GitBranch size={21} />
                     Decision flow
                   </button>
                 </div>
                 {!lib && (
                   <button
+                    type="button"
                     className="browse-shapes"
                     onClick={() => showLib(true)}
                   >
@@ -1027,44 +1611,157 @@ export default function App() {
                 )}
               </section>
             )}
-            {s.selected.length > 1 && (
-              <div className="alignment">
-                {[
-                  AlignHorizontalJustifyStart,
-                  AlignHorizontalJustifyCenter,
-                  AlignHorizontalJustifyEnd,
-                  AlignVerticalJustifyStart,
-                  AlignVerticalJustifyCenter,
-                  AlignVerticalJustifyEnd,
-                  BetweenHorizontalStart,
-                  BetweenVerticalStart,
-                ].map((I, i) => (
-                  <Tool
-                    key={i}
-                    title={
-                      [
-                        "Align left",
-                        "Align center",
-                        "Align right",
-                        "Align top",
-                        "Align middle",
-                        "Align bottom",
-                        "Distribute horizontally",
-                        "Distribute vertically",
-                      ][i]
-                    }
-                    onClick={() => align(i)}
-                  >
-                    <I size={15} />
-                  </Tool>
-                ))}
-              </div>
-            )}
+
+            {panel !== "simulate" &&
+              (s.selected.length > 0 || selectedEdge) && (
+                <div
+                  className="alignment"
+                  role="toolbar"
+                  aria-label="Selection quick actions"
+                >
+                  {s.selected.length > 1 ? (
+                    <>
+                      {[
+                        AlignHorizontalJustifyStart,
+                        AlignHorizontalJustifyCenter,
+                        AlignHorizontalJustifyEnd,
+                        AlignVerticalJustifyStart,
+                        AlignVerticalJustifyCenter,
+                        AlignVerticalJustifyEnd,
+                        BetweenHorizontalStart,
+                        BetweenVerticalStart,
+                      ].map((I, i) => (
+                        <Tool
+                          key={i}
+                          title={
+                            [
+                              "Align left",
+                              "Align center",
+                              "Align right",
+                              "Align top",
+                              "Align middle",
+                              "Align bottom",
+                              "Distribute horizontally",
+                              "Distribute vertically",
+                            ][i]
+                          }
+                          onClick={() => align(i)}
+                        >
+                          <I size={15} />
+                        </Tool>
+                      ))}
+                      <i className="divider" />
+                      <Tool
+                        title="Duplicate selected (Ctrl D)"
+                        onClick={duplicate}
+                      >
+                        <Copy size={14} />
+                      </Tool>
+                      <Tool
+                        title="Delete selected (Del)"
+                        danger
+                        onClick={removeSelection}
+                      >
+                        <Trash2 size={14} />
+                      </Tool>
+                    </>
+                  ) : singleNode ? (
+                    <>
+                      <div className="floating-swatches">
+                        {swatches.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            title={"Fill " + c}
+                            aria-label={"Fill " + c}
+                            className={
+                              singleNode.data.fill.toLowerCase() === c
+                                ? "picked"
+                                : ""
+                            }
+                            style={{ background: c }}
+                            onClick={() =>
+                              s.pageEdit((pg) => {
+                                const target = pg.nodes.find(
+                                  (nd) => nd.id === singleNode.id,
+                                );
+                                if (target) target.data.fill = c;
+                              })
+                            }
+                          />
+                        ))}
+                      </div>
+                      <i className="divider" />
+                      <Tool title="Duplicate (Ctrl D)" onClick={duplicate}>
+                        <Copy size={14} />
+                      </Tool>
+                      <Tool
+                        title="Delete shape (Del)"
+                        danger
+                        onClick={removeSelection}
+                      >
+                        <Trash2 size={14} />
+                      </Tool>
+                    </>
+                  ) : selectedEdge ? (
+                    <>
+                      <Tool
+                        title="Edit branch label"
+                        onClick={() => openEdgeEditor(selectedEdge)}
+                      >
+                        <Tag size={14} />
+                      </Tool>
+                      <Tool
+                        title="Toggle animated flow"
+                        active={!!selectedEdge.animated}
+                        onClick={() =>
+                          s.pageEdit((pg) => {
+                            const target = pg.edges.find(
+                              (ed) => ed.id === selectedEdge.id,
+                            );
+                            if (target) target.animated = !target.animated;
+                          })
+                        }
+                      >
+                        <Sparkles size={14} />
+                      </Tool>
+                      <Tool
+                        title="Reverse direction"
+                        onClick={() =>
+                          s.pageEdit((pg) => {
+                            const target = pg.edges.find(
+                              (ed) => ed.id === selectedEdge.id,
+                            );
+                            if (!target) return;
+                            const src = target.source;
+                            const sh = target.sourceHandle;
+                            target.source = target.target;
+                            target.target = src;
+                            target.sourceHandle = target.targetHandle;
+                            target.targetHandle = sh;
+                          })
+                        }
+                      >
+                        <ArrowLeftRight size={14} />
+                      </Tool>
+                      <i className="divider" />
+                      <Tool
+                        title="Delete connection (Del)"
+                        danger
+                        onClick={removeSelection}
+                      >
+                        <Trash2 size={14} />
+                      </Tool>
+                    </>
+                  ) : null}
+                </div>
+              )}
+
             <div className="zoom-strip">
               <Tool title="Zoom out" onClick={() => rf.zoomOut()}>
                 <Minus size={15} />
               </Tool>
-              <Zoom />
+              <Zoom onReset={() => rf.zoomTo(1, { duration: 200 })} />
               <Tool title="Zoom in" onClick={() => rf.zoomIn()}>
                 <Plus size={15} />
               </Tool>
@@ -1074,15 +1771,17 @@ export default function App() {
               </Tool>
               <Tool
                 title="Toggle minimap"
+                active={settings.map}
                 onClick={() => configure({ ...settings, map: !settings.map })}
               >
                 <MapIcon size={15} />
               </Tool>
             </div>
           </div>
+
           <div className="page-tabs">
             <Tabs
-              type="editable-card"
+              type={present ? "card" : "editable-card"}
               size="small"
               activeKey={p.id}
               onChange={s.switchPage}
@@ -1101,17 +1800,22 @@ export default function App() {
                   <span>
                     <FileStack size={13} />
                     <Typography.Text
-                      editable={{
-                        triggerType: ["icon"],
-                        onChange: (v) => {
-                          if (v.trim())
-                            s.edit(
-                              (d) =>
-                                (d.pages.find((p) => p.id === pg.id)!.name =
-                                  v.trim()),
-                            );
-                        },
-                      }}
+                      editable={
+                        present
+                          ? false
+                          : {
+                              triggerType: ["icon"],
+                              onChange: (v) => {
+                                if (v.trim())
+                                  s.edit(
+                                    (d) =>
+                                      (d.pages.find(
+                                        (p) => p.id === pg.id,
+                                      )!.name = v.trim()),
+                                  );
+                              },
+                            }
+                      }
                     >
                       {pg.name}
                     </Typography.Text>
@@ -1121,17 +1825,26 @@ export default function App() {
             />
           </div>
         </Layout.Content>
-        {panel === "mermaid" && (
+
+        {!compact && DOCKED_PANELS.has(panel) ? (
           <Panels
             kind={panel}
+            simRequest={simRequest}
+            compact={false}
             close={() => setPanel("")}
+            onOpenInspector={() => {
+              setPanel("");
+              setDesktopInspector(true);
+            }}
             save={flush}
-            onToken={setToken}
+            onSimChange={setSim}
             openDoc={s.open}
           />
+        ) : (
+          !present && !compact && inspect && inspector
         )}
-        {!compact && inspect && inspector}
       </Layout>
+
       <footer className="statusbar">
         {compact ? (
           saveBadge
@@ -1141,7 +1854,7 @@ export default function App() {
               ? `${s.selected.length} selected`
               : s.edgeId
                 ? "Connection selected"
-                : "No selection"}
+                : "Ready · Hold Space to pan"}
           </span>
         )}
         <i className="divider" />
@@ -1155,18 +1868,21 @@ export default function App() {
         </span>
         <i className="divider" />
         <button
+          type="button"
           onClick={() => configure({ ...settings, snap: !settings.snap })}
         >
           Snap <b>{settings.snap ? "on" : "off"}</b>
         </button>
         <i className="divider" />
         <button
+          type="button"
           title="Keyboard shortcuts"
           onClick={() => setPanel("shortcuts")}
         >
           <Keyboard size={14} />
         </button>
       </footer>
+
       {compact && (
         <Drawer
           open={!!mobilePane}
@@ -1179,6 +1895,7 @@ export default function App() {
           {lib ? palette : inspector}
         </Drawer>
       )}
+
       <ShapeFinder
         open={panel === "find"}
         pages={s.doc.pages}
@@ -1191,35 +1908,69 @@ export default function App() {
           setPanel("");
         }}
       />
-      {panel !== "mermaid" && panel !== "find" && (
-        <Panels
-          kind={panel}
-          close={() => setPanel("")}
-          save={flush}
-          onToken={setToken}
-          openDoc={s.open}
-        />
-      )}
+
+      {panel !== "templates" &&
+        panel !== "find" &&
+        (compact || !DOCKED_PANELS.has(panel)) && (
+          <Panels
+            kind={panel}
+            simRequest={simRequest}
+            compact={compact}
+            close={() => setPanel("")}
+            save={flush}
+            onSimChange={setSim}
+            openDoc={s.open}
+          />
+        )}
+
       {edgeEdit && (
-        <input
-          className="edge-input"
-          autoFocus
+        <div
+          className="edge-popover"
           style={{ left: edgeEdit.x, top: edgeEdit.y }}
-          defaultValue={String(
-            p.edges.find((e) => e.id === edgeEdit.id)?.label ?? "",
-          )}
-          onBlur={(ev) => {
-            s.pageEdit((pg) => {
-              const e = pg.edges.find((e) => e.id === edgeEdit.id);
-              if (e) e.label = ev.target.value;
-            });
-            setEdgeEdit(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-          }}
-        />
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <input
+            className="edge-input"
+            autoFocus
+            placeholder="Branch label (e.g. Yes, No)…"
+            value={edgeEdit.draft}
+            onChange={(ev) =>
+              setEdgeEdit({ ...edgeEdit, draft: ev.target.value })
+            }
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitEdgeEdit(edgeEdit.draft);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setEdgeEdit(null);
+              }
+            }}
+          />
+          <div className="edge-popover-chips">
+            {["Yes", "No"].map((lbl) => (
+              <button
+                type="button"
+                key={lbl}
+                onClick={() => commitEdgeEdit(lbl)}
+              >
+                {lbl}
+              </button>
+            ))}
+            <button type="button" onClick={() => commitEdgeEdit("")}>
+              Clear
+            </button>
+            <button
+              type="button"
+              className="apply"
+              onClick={() => commitEdgeEdit(edgeEdit.draft)}
+            >
+              Done
+            </button>
+          </div>
+        </div>
       )}
+
       <input
         ref={file}
         hidden

@@ -1,21 +1,33 @@
 import { useState, useEffect } from "react";
-import { App, Drawer, Input, Button, Empty } from "antd";
+import { App, Drawer, Modal, Input, Button, Empty, Tooltip } from "antd";
 import {
   CheckCircle2,
   Play,
+  Pause,
+  RotateCcw,
+  StepBack,
   History,
   FileText,
   Plus,
   Trash2,
   FolderOpen,
   ArrowRight,
+  AlertTriangle,
+  AlertCircle,
+  Copy,
+  Check,
+  X,
+  Crosshair,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useReactFlow } from "@xyflow/react";
 import { useFlowStore, current } from "../../store/useFlowStore";
-import { blank, uid, type Doc } from "../../model";
+import { blank, uid, names, type Doc } from "../../model";
 import { issues } from "../../utils/flowValidator";
 import { toMermaid, fromMermaid } from "../../utils/mermaidConverter";
 import { api, read, list, destroy } from "../../api/diagramApi";
+import { glyphs } from "../nodes/CustomShapeNode";
+
 type Version = {
   id: string;
   commitMessage: string;
@@ -23,16 +35,37 @@ type Version = {
   pagesJson: string;
   createdAt: string;
 };
+
+export type SimState = {
+  activeNode: string;
+  visitedNodes: string[];
+  visitedEdges: string[];
+};
+
+type TraceStep = {
+  nodeId: string;
+  edgeId?: string;
+  branchLabel?: string;
+};
+
+export const DOCKED_PANELS = new Set(["simulate", "validate", "mermaid"]);
+
 export function Panels({
   kind,
+  simRequest,
+  compact = false,
   close,
-  onToken,
+  onOpenInspector,
+  onSimChange,
   save,
   openDoc,
 }: {
+  simRequest?: number;
   kind: string;
+  compact?: boolean;
   close: () => void;
-  onToken: (id: string) => void;
+  onOpenInspector?: () => void;
+  onSimChange: (sim: SimState) => void;
   save: () => Promise<boolean>;
   openDoc: (d: Doc) => void;
 }) {
@@ -40,40 +73,152 @@ export function Panels({
     p = current(),
     rf = useReactFlow(),
     { message, modal } = App.useApp();
+
   const [draft, setDraft] = useState(""),
+    [copied, setCopied] = useState(false),
     [versions, setVersions] = useState<Version[]>([]),
     [docs, setDocs] = useState<{ id: string; title: string }[]>([]),
-    [trace, setTrace] = useState<string[]>([]),
+    [trace, setTrace] = useState<TraceStep[]>([]),
+    [autoPlay, setAutoPlay] = useState(false),
     [stopped, stop] = useState(false);
+
   const errors = issues(p),
-    here = p.nodes.find((n) => n.id === trace.at(-1)),
+    currentStep = trace.at(-1),
+    here = p.nodes.find((n) => n.id === currentStep?.nodeId),
     next = p.edges.filter((e) => e.source === here?.id);
-  const focus = (id?: string) => {
+
+  const focus = (id?: string, edgeId?: string) => {
     const n = p.nodes.find((n) => n.id === id);
-    if (n) {
+    if (edgeId) {
+      s.select([], edgeId);
+    } else if (n) {
       s.select([n.id]);
+    }
+    if (n) {
       rf.setCenter(
         n.position.x + (n.width ?? 172) / 2,
         n.position.y + (n.height ?? 54) / 2,
-        { zoom: 1.1, duration: 250 },
+        { zoom: Math.max(rf.getZoom(), 0.95), duration: 250 },
       );
     }
   };
-  function step(id: string) {
-    setTrace((t) => [...t, id]);
-    onToken(id);
-    focus(id);
-  }
-  function start() {
-    const n = p.nodes.find(
-      (n) =>
-        n.data.shape === "terminal" && !p.edges.some((e) => e.target === n.id),
+
+  const ensureVisible = (id?: string) => {
+    const n = p.nodes.find((x) => x.id === id);
+    if (!n) return;
+    s.select([n.id]);
+    const container = document.querySelector(".canvas");
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const topLeft = rf.flowToScreenPosition({
+        x: n.position.x,
+        y: n.position.y,
+      });
+      const bottomRight = rf.flowToScreenPosition({
+        x: n.position.x + (n.width ?? 172),
+        y: n.position.y + (n.height ?? 54),
+      });
+      const inside =
+        topLeft.x >= rect.left + 44 &&
+        bottomRight.x <= rect.right - 44 &&
+        topLeft.y >= rect.top + 62 &&
+        bottomRight.y <= rect.bottom - 54;
+      if (inside) return;
+    }
+    rf.setCenter(
+      n.position.x + (n.width ?? 172) / 2,
+      n.position.y + (n.height ?? 54) / 2,
+      { zoom: Math.max(rf.getZoom(), 0.9), duration: 260 },
     );
+  };
+
+  function pushStep(nodeId: string, edgeId?: string, branchLabel?: string) {
+    setTrace((t) => [...t, { nodeId, edgeId, branchLabel }]);
+    ensureVisible(nodeId);
+  }
+
+  function findStartNode(preferSelected = false) {
+    if (preferSelected && s.selected[0]) {
+      const sel = p.nodes.find(
+        (n) => n.id === s.selected[0] && n.data.shape !== "group",
+      );
+      if (sel) return sel;
+    }
+    return (
+      p.nodes.find(
+        (n) =>
+          n.data.shape === "terminal" &&
+          !p.edges.some((e) => e.target === n.id),
+      ) ??
+      p.nodes.find(
+        (n) =>
+          n.data.shape !== "group" && !p.edges.some((e) => e.target === n.id),
+      )
+    );
+  }
+
+  function start(preferSelected = false, auto = false) {
+    const n = findStartNode(preferSelected);
     setTrace([]);
     stop(false);
-    if (n) step(n.id);
-    else message.warning("Add a start terminal to run the flow.");
+    setAutoPlay(auto);
+    if (n) {
+      setTrace([{ nodeId: n.id }]);
+      ensureVisible(n.id);
+    } else {
+      setAutoPlay(false);
+      message.warning("Add a Start / End shape to simulate this flow.");
+    }
   }
+
+  function stepBack() {
+    setAutoPlay(false);
+    stop(false);
+    setTrace((prev) => {
+      if (prev.length <= 1) return prev;
+      const sliced = prev.slice(0, -1);
+      const targetId = sliced.at(-1)?.nodeId;
+      if (targetId) ensureVisible(targetId);
+      return sliced;
+    });
+  }
+
+  function jumpToStep(index: number) {
+    setAutoPlay(false);
+    stop(false);
+    setTrace((prev) => {
+      const sliced = prev.slice(0, index + 1);
+      const targetId = sliced.at(-1)?.nodeId;
+      if (targetId) ensureVisible(targetId);
+      return sliced;
+    });
+  }
+
+  useEffect(() => {
+    if (kind !== "simulate" || stopped || !trace.length) {
+      onSimChange({ activeNode: "", visitedNodes: [], visitedEdges: [] });
+      return;
+    }
+    onSimChange({
+      activeNode: here?.id ?? "",
+      visitedNodes: trace.map((t) => t.nodeId),
+      visitedEdges: trace.flatMap((t) => (t.edgeId ? [t.edgeId] : [])),
+    });
+  }, [kind, trace, stopped, here?.id]);
+
+  useEffect(() => {
+    if (kind !== "simulate" || !autoPlay || stopped || !here) return;
+    if (next.length !== 1 || trace.length > 40) {
+      setAutoPlay(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      const e = next[0];
+      pushStep(e.target, e.id, e.label ? String(e.label) : undefined);
+    }, 720);
+    return () => clearTimeout(timer);
+  }, [kind, autoPlay, stopped, here?.id, next.length, trace.length]);
+
   async function reload() {
     try {
       setVersions(
@@ -83,156 +228,516 @@ export function Panels({
       message.error("Version history requires a connection to the server.");
     }
   }
+
   useEffect(() => {
     setDraft("");
+    setAutoPlay(false);
     if (kind === "history") void reload();
     if (kind === "workspace") list().then(setDocs);
-    if (kind === "simulate") start();
-    return () => onToken("");
-  }, [kind, p.id, s.doc.id]);
+    if (kind === "simulate") start(!!simRequest);
+    return () =>
+      onSimChange({ activeNode: "", visitedNodes: [], visitedEdges: [] });
+  }, [kind, p.id, s.doc.id, simRequest]);
+
   const mermaid = toMermaid(p);
   useEffect(() => {
     if (kind === "mermaid") setDraft(mermaid);
   }, [kind, mermaid]);
-  const titles: Record<string, string> = {
-    workspace: "Workspaces",
-    history: "Version history",
-    validate: "Flow validation",
-    simulate: "Flow simulation",
-    mermaid: "Mermaid code",
-    shortcuts: "Keyboard shortcuts",
+
+  const applyMermaid = () => {
+    try {
+      s.pageEdit((page) => fromMermaid(draft, page));
+      message.success("Canvas updated from Mermaid");
+    } catch (e) {
+      message.error(String(e));
+    }
   };
-  if (kind === "mermaid")
-    return (
-      <div className="code-panel">
-        <div className="pane-heading">
-          Mermaid code<button onClick={close}>×</button>
+
+  if (!kind) return null;
+
+  const isFinished = !!here && !stopped && next.length === 0;
+  const isDecision = !!here && !stopped && next.length > 1;
+  const simStatus = !here
+    ? "No start node"
+    : stopped
+      ? "Stopped"
+      : isFinished
+        ? "Completed"
+        : isDecision
+          ? "Choose branch"
+          : autoPlay
+            ? "Auto-running"
+            : "Stepping";
+
+  const simStatusTone = isFinished
+    ? "ok"
+    : isDecision
+      ? "warn"
+      : stopped || !here
+        ? "muted"
+        : "live";
+
+  const renderValidateContent = () => {
+    const errorCount = errors.filter((e) => e.severity === "error").length;
+    const warnCount = errors.length - errorCount;
+    if (!p.nodes.filter((n) => n.data.shape !== "group").length) {
+      return (
+        <div className="panel-empty-box">
+          <CheckCircle2 size={28} />
+          <strong>Canvas is empty</strong>
+          <p>Add flowchart shapes onto the canvas to run structural checks.</p>
         </div>
-        <Input.TextArea
-          spellCheck={false}
-          aria-label="Mermaid source"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <Button
-          type="primary"
-          onClick={() => {
+      );
+    }
+    return (
+      <div className="docked-body">
+        {errors.length ? (
+          <>
+            <div className="val-summary has-issues">
+              <AlertTriangle size={16} />
+              <div>
+                <strong>
+                  {errors.length} {errors.length === 1 ? "issue" : "issues"}{" "}
+                  detected
+                </strong>
+                <small>
+                  {errorCount
+                    ? `${errorCount} error${errorCount > 1 ? "s" : ""}`
+                    : ""}
+                  {errorCount && warnCount ? " · " : ""}
+                  {warnCount
+                    ? `${warnCount} warning${warnCount > 1 ? "s" : ""}`
+                    : ""}
+                  {" — click an item to locate on canvas"}
+                </small>
+              </div>
+            </div>
+            <div className="issue-list">
+              {errors.map((err, i) => (
+                <div
+                  key={i}
+                  className={"issue-card sev-" + err.severity}
+                  onClick={() => focus(err.id, err.edgeId)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      focus(err.id, err.edgeId);
+                    }
+                  }}
+                >
+                  <span className="issue-icon">
+                    {err.severity === "error" ? (
+                      <AlertCircle size={15} />
+                    ) : (
+                      <AlertTriangle size={15} />
+                    )}
+                  </span>
+                  <div className="issue-copy">
+                    <strong>{err.title}</strong>
+                    <p>{err.text}</p>
+                  </div>
+                  {(err.id || err.edgeId) && (
+                    <span className="issue-locate" title="Focus on canvas">
+                      <Crosshair size={13} />
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+            {onOpenInspector && (s.selected.length > 0 || s.edgeId) && (
+              <Button
+                block
+                size="small"
+                icon={<SlidersHorizontal size={13} />}
+                onClick={onOpenInspector}
+              >
+                Edit selected in Inspector
+              </Button>
+            )}
+          </>
+        ) : (
+          <div className="panel-result">
+            <CheckCircle2 size={30} />
+            <h3>Flow validated</h3>
+            <p>
+              All {p.nodes.length} {p.nodes.length === 1 ? "shape" : "shapes"}{" "}
+              and {p.edges.length}{" "}
+              {p.edges.length === 1 ? "connection" : "connections"} passed
+              structural checks.
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderSimulateContent = () => {
+    const HereIcon = here ? glyphs[here.data.shape] : Play;
+    return (
+      <div className="docked-body">
+        <div className="sim-toolbar">
+          <Button
+            size="small"
+            type={autoPlay ? "primary" : "default"}
+            icon={autoPlay ? <Pause size={13} /> : <Play size={13} />}
+            disabled={!here || isFinished || isDecision}
+            onClick={() => {
+              if (stopped) stop(false);
+              setAutoPlay((a) => !a);
+            }}
+          >
+            {autoPlay ? "Pause" : "Auto-step"}
+          </Button>
+          <Tooltip title="Step back one node">
+            <Button
+              size="small"
+              icon={<StepBack size={13} />}
+              disabled={trace.length <= 1}
+              onClick={stepBack}
+            >
+              Back
+            </Button>
+          </Tooltip>
+          <Tooltip title="Restart from Start terminal">
+            <Button
+              size="small"
+              icon={<RotateCcw size={13} />}
+              onClick={() => start(false, false)}
+            >
+              Restart
+            </Button>
+          </Tooltip>
+        </div>
+
+        <div className={"sim-stage tone-" + simStatusTone}>
+          <div className="sim-stage-top">
+            <span className={"sim-badge tone-" + simStatusTone}>
+              {simStatus}
+            </span>
+            {trace.length > 0 && (
+              <span className="sim-step-num">Step {trace.length}</span>
+            )}
+          </div>
+          <div className="sim-node-title">
+            {here && (
+              <span
+                className="sim-shape-chip"
+                style={{ background: here.data.fill, color: here.data.stroke }}
+              >
+                <HereIcon size={15} />
+              </span>
+            )}
+            <div>
+              <h3>{here?.data.label ?? "No start terminal"}</h3>
+              <small>
+                {here
+                  ? names[here.data.shape]
+                  : "Add a Start / End shape to run"}
+              </small>
+            </div>
+          </div>
+
+          {here && !stopped && next.length > 0 && (
+            <div className="sim-branches">
+              <span className="sim-prompt">
+                {next.length > 1
+                  ? "Select an outgoing branch:"
+                  : "Continue execution:"}
+              </span>
+              {next.map((e) => {
+                const target = p.nodes.find((n) => n.id === e.target);
+                const branchLabel = String(e.label ?? "").trim();
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    className={
+                      "sim-branch-btn" + (next.length === 1 ? " primary" : "")
+                    }
+                    onClick={() => {
+                      setAutoPlay(false);
+                      pushStep(e.target, e.id, branchLabel || undefined);
+                    }}
+                  >
+                    {branchLabel && (
+                      <span className="branch-pill">{branchLabel}</span>
+                    )}
+                    <span className="branch-target">
+                      {target?.data.label || "Next step"}
+                    </span>
+                    <ArrowRight size={14} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {isFinished && (
+            <p className="sim-complete-msg">
+              <CheckCircle2 size={14} /> End of flow reached cleanly.
+            </p>
+          )}
+          {stopped && (
+            <p className="sim-stopped-msg">
+              Simulation paused. Click Restart or choose any step below to
+              resume.
+            </p>
+          )}
+        </div>
+
+        {s.selected[0] && s.selected[0] !== here?.id && (
+          <Button
+            size="small"
+            block
+            className="sim-from-sel"
+            onClick={() => start(true, false)}
+          >
+            Run from selected shape
+          </Button>
+        )}
+
+        <div className="trace-section">
+          <div className="section-kicker">
+            <span>Execution trace</span>
+            <span>{trace.length} visited</span>
+          </div>
+          <div className="trace-list">
+            {trace.map((item, i) => {
+              const nodeObj = p.nodes.find((n) => n.id === item.nodeId);
+              const active = i === trace.length - 1 && !stopped;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className={"trace-item" + (active ? " active" : "")}
+                  title="Click to rewind simulation to this step"
+                  onClick={() => jumpToStep(i)}
+                >
+                  <span className="trace-index">{i + 1}</span>
+                  <span className="trace-name">
+                    {nodeObj?.data.label ?? "Deleted shape"}
+                  </span>
+                  {item.branchLabel && (
+                    <span className="trace-branch">{item.branchLabel}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderMermaidContent = () => (
+    <div className="docked-body mermaid-body">
+      <div className="mermaid-hint">
+        <span>Bidirectional Mermaid flowchart syntax</span>
+        <button
+          type="button"
+          className="copy-link"
+          onClick={async () => {
             try {
-              s.pageEdit((page) => fromMermaid(draft, page));
-              message.success("Canvas updated");
-            } catch (e) {
-              message.error(String(e));
+              await navigator.clipboard.writeText(draft);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            } catch {
+              message.warning("Clipboard unavailable");
             }
           }}
         >
-          Apply to canvas
-        </Button>
+          {copied ? <Check size={13} /> : <Copy size={13} />}
+          {copied ? "Copied" : "Copy"}
+        </button>
       </div>
+      <Input.TextArea
+        spellCheck={false}
+        className="mermaid-textarea"
+        aria-label="Mermaid source"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            applyMermaid();
+          }
+        }}
+      />
+      <Button type="primary" block onClick={applyMermaid}>
+        Apply to canvas
+      </Button>
+    </div>
+  );
+
+  const dockedTitles: Record<string, string> = {
+    validate: "Flow validation",
+    simulate: "Flow simulation",
+    mermaid: "Mermaid code",
+  };
+
+  if (DOCKED_PANELS.has(kind)) {
+    const body =
+      kind === "validate"
+        ? renderValidateContent()
+        : kind === "simulate"
+          ? renderSimulateContent()
+          : renderMermaidContent();
+
+    if (compact) {
+      return (
+        <Drawer
+          open
+          mask={false}
+          title={dockedTitles[kind]}
+          placement="right"
+          width="min(320px, 88vw)"
+          rootClassName="non-modal-drawer"
+          onClose={close}
+        >
+          {body}
+        </Drawer>
+      );
+    }
+
+    return (
+      <aside className="docked-panel" aria-label={dockedTitles[kind]}>
+        <div className="pane-heading docked-heading">
+          <span>{dockedTitles[kind]}</span>
+          <button
+            type="button"
+            aria-label={"Close " + dockedTitles[kind]}
+            title="Close panel (Esc)"
+            onClick={close}
+          >
+            <X size={16} />
+          </button>
+        </div>
+        {body}
+      </aside>
     );
+  }
+
+  if (kind === "shortcuts") {
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+    const mod = isMac ? "⌘" : "Ctrl";
+    const groups: [string, [string, string][]][] = [
+      [
+        "Navigation & Tools",
+        [
+          ["Select tool", "V"],
+          ["Pan tool", "H"],
+          ["Temporary pan (hold)", "Space + Drag"],
+          ["Find a shape across pages", `${mod} K`],
+          ["Reset zoom to 100%", "Click zoom %"],
+        ],
+      ],
+      [
+        "Editing",
+        [
+          ["Edit label inline", "Double-click"],
+          ["Select all", `${mod} A`],
+          ["Copy selection", `${mod} C`],
+          ["Cut selection", `${mod} X`],
+          ["Paste across pages", `${mod} V`],
+          ["Duplicate selection", `${mod} D`],
+          ["Delete selection", "Delete / Backspace"],
+          ["Undo", `${mod} Z`],
+          ["Redo", `${mod} Y`],
+          ["Save now", `${mod} S`],
+        ],
+      ],
+    ];
+    return (
+      <Modal
+        open
+        title="Keyboard shortcuts & interactions"
+        footer={null}
+        width={440}
+        onCancel={close}
+      >
+        <div className="shortcuts-grid">
+          {groups.map(([group, rows]) => (
+            <div key={group} className="shortcut-group">
+              <h4 className="section-kicker">{group}</h4>
+              {rows.map(([label, key]) => (
+                <div className="shortcut-row" key={label}>
+                  <span>{label}</span>
+                  <kbd>{key}</kbd>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </Modal>
+    );
+  }
+
+  const drawerTitles: Record<string, string> = {
+    workspace: "Workspaces",
+    history: "Version history",
+  };
+
   return (
     <Drawer
       width={365}
-      open={!!titles[kind]}
-      title={titles[kind]}
+      open={!!drawerTitles[kind]}
+      mask={kind === "workspace"}
+      title={drawerTitles[kind]}
       placement={kind === "workspace" ? "left" : "right"}
+      rootClassName={kind === "history" ? "non-modal-drawer" : undefined}
       onClose={close}
     >
-      {kind === "validate" &&
-        (errors.length ? (
-          errors.map((err, i) => (
-            <Button
-              block
-              className="issue"
-              key={i}
-              onClick={() => {
-                focus(err.id);
-                if (err.id) close();
-              }}
-            >
-              {err.text}
-            </Button>
-          ))
-        ) : (
-          <div className="panel-result">
-            <CheckCircle2 size={32} />
-            <h3>Flow validated</h3>
-            <p>All {p.nodes.length} shapes passed the structural checks.</p>
-          </div>
-        ))}
-      {kind === "simulate" && (
-        <>
-          <div className="panel-card">
-            <Play size={18} />
-            <h3>{here?.data.label ?? "No start terminal"}</h3>
-            {here &&
-              !stopped &&
-              (next.length ? (
-                next.map((e) => (
-                  <Button
-                    key={e.id}
-                    onClick={() => step(e.target)}
-                    icon={<ArrowRight size={13} />}
-                  >
-                    {e.label ? String(e.label) : "Next step"}
-                  </Button>
-                ))
-              ) : (
-                <p>End of flow</p>
-              ))}
-          </div>
-          <h4>Execution trace</h4>
-          {trace.map((id, i) => (
-            <div key={i} className="trace">
-              <span>{i + 1}</span>
-              {p.nodes.find((n) => n.id === id)?.data.label}
-            </div>
-          ))}
-          <div className="panel-actions">
-            <Button onClick={start}>Restart</Button>
-            <Button
-              onClick={() => {
-                stop(true);
-                onToken("");
-              }}
-            >
-              Stop
-            </Button>
-          </div>
-        </>
-      )}
       {kind === "history" && (
         <>
-          <label>Snapshot message</label>
-          <Input
-            maxLength={300}
-            placeholder="Describe this version"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <Button
-            className="panel-action"
-            type="primary"
-            icon={<History size={15} />}
-            disabled={!draft.trim()}
-            onClick={async () => {
-              if (!(await save())) return;
-              try {
-                await api.post("/" + s.doc.id + "/versions", {
-                  commitMessage: draft,
-                });
-                setDraft("");
-                await reload();
-              } catch {
-                message.error("Could not create snapshot.");
-              }
-            }}
-          >
-            Save version
-          </Button>
+          <label className="drawer-field-label">Snapshot message</label>
+          <div className="panel-actions">
+            <Input
+              maxLength={300}
+              placeholder="e.g. Added inventory check branch"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onPressEnter={async () => {
+                if (!draft.trim()) return;
+                if (!(await save())) return;
+                try {
+                  await api.post("/" + s.doc.id + "/versions", {
+                    commitMessage: draft.trim(),
+                  });
+                  setDraft("");
+                  message.success("Version snapshot saved");
+                  await reload();
+                } catch {
+                  message.error("Could not create snapshot.");
+                }
+              }}
+            />
+            <Button
+              type="primary"
+              icon={<History size={14} />}
+              disabled={!draft.trim()}
+              onClick={async () => {
+                if (!(await save())) return;
+                try {
+                  await api.post("/" + s.doc.id + "/versions", {
+                    commitMessage: draft.trim(),
+                  });
+                  setDraft("");
+                  message.success("Version snapshot saved");
+                  await reload();
+                } catch {
+                  message.error("Could not create snapshot.");
+                }
+              }}
+            >
+              Save
+            </Button>
+          </div>
           {versions.length ? (
             versions.map((v) => (
               <div className="doc-item" key={v.id}>
-                <FileText size={18} />
+                <FileText size={17} />
                 <div>
                   <strong>{v.commitMessage}</strong>
                   <small>
@@ -244,6 +749,7 @@ export function Panels({
                   size="small"
                   onClick={() => {
                     s.edit((d) => (d.pages = JSON.parse(v.pagesJson)));
+                    message.success(`Restored v${v.versionNumber}`);
                     close();
                   }}
                 >
@@ -252,18 +758,27 @@ export function Panels({
               </div>
             ))
           ) : (
-            <Empty description="No saved versions" />
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="No saved snapshots yet"
+            />
           )}
         </>
       )}
       {kind === "workspace" && (
         <>
+          <label className="drawer-field-label">Create new workspace</label>
           <div className="panel-actions">
             <Input
               maxLength={200}
-              placeholder="Workspace name"
+              placeholder="Workspace name…"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onPressEnter={() => {
+                if (!draft.trim()) return;
+                openDoc({ id: uid(), title: draft.trim(), pages: [blank()] });
+                close();
+              }}
             />
             <Button
               type="primary"
@@ -277,71 +792,78 @@ export function Panels({
               Create
             </Button>
           </div>
-          {docs.map((d) => (
-            <div className="doc-item" key={d.id}>
-              <FolderOpen size={17} />
-              <button
-                onClick={async () => {
-                  try {
-                    openDoc(await read(d.id));
-                    close();
-                  } catch {
-                    message.error("Could not open workspace.");
-                  }
-                }}
-              >
-                {d.title}
-              </button>
-              <button
-                title="Delete workspace"
-                onClick={() =>
-                  modal.confirm({
-                    title: "Delete " + d.title + "?",
-                    okText: "Delete",
-                    okButtonProps: { danger: true },
-                    onOk: async () => {
-                      await destroy(d.id);
-                      const remaining = await list();
-                      if (s.doc.id === d.id)
-                        openDoc(
-                          remaining[0]
-                            ? await read(remaining[0].id)
-                            : {
-                                id: uid(),
-                                title: "Untitled workspace",
-                                pages: [blank()],
-                              },
-                        );
-                      setDocs(remaining);
-                    },
-                  })
-                }
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
+          <div className="section-kicker" style={{ marginTop: 18 }}>
+            <span>Saved workspaces</span>
+            <span>{docs.length}</span>
+          </div>
+          {docs.length ? (
+            docs.map((d) => {
+              const isCurrent = d.id === s.doc.id;
+              return (
+                <div
+                  className={"doc-item" + (isCurrent ? " is-current" : "")}
+                  key={d.id}
+                >
+                  <FolderOpen size={16} />
+                  <button
+                    className="doc-open-btn"
+                    onClick={async () => {
+                      if (isCurrent) {
+                        close();
+                        return;
+                      }
+                      try {
+                        openDoc(await read(d.id));
+                        close();
+                      } catch {
+                        message.error("Could not open workspace.");
+                      }
+                    }}
+                  >
+                    <span>{d.title}</span>
+                    {isCurrent && <em className="current-pill">Current</em>}
+                  </button>
+                  <button
+                    className="doc-del-btn"
+                    title="Delete workspace"
+                    onClick={() =>
+                      modal.confirm({
+                        title: "Delete " + d.title + "?",
+                        content:
+                          "This action permanently deletes the workspace.",
+                        okText: "Delete",
+                        okButtonProps: { danger: true },
+                        onOk: async () => {
+                          await destroy(d.id);
+                          const remaining = await list();
+                          if (s.doc.id === d.id)
+                            openDoc(
+                              remaining[0]
+                                ? await read(remaining[0].id)
+                                : {
+                                    id: uid(),
+                                    title: "Untitled workspace",
+                                    pages: [blank()],
+                                  },
+                            );
+                          setDocs(remaining);
+                        },
+                      })
+                    }
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              );
+            })
+          ) : (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="No server workspaces found"
+            />
+          )}
         </>
       )}
-      {kind === "shortcuts" &&
-        [
-          ["Undo", "Ctrl Z"],
-          ["Redo", "Ctrl Y"],
-          ["Duplicate", "Ctrl D"],
-          ["Save", "Ctrl S"],
-          ["Delete selection", "Delete"],
-          ["Select tool", "V"],
-          ["Pan tool", "H"],
-          [
-            "Find a shape",
-            /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K",
-          ],
-        ].map(([n, k]) => (
-          <div className="field-row" key={n}>
-            {n}
-            <kbd>{k}</kbd>
-          </div>
-        ))}
     </Drawer>
   );
 }
