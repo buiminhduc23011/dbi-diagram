@@ -14,6 +14,7 @@ import {
   Lock,
   Unlock,
   Trash2,
+  ChevronDown,
 } from "lucide-react";
 import {
   shapes,
@@ -56,8 +57,8 @@ const CATEGORIES: ("all" | ShapeCategory)[] = [
 
 const SHORT_CAT_LABELS: Record<"all" | ShapeCategory, string> = {
   all: "All",
-  machine: "OT / PLC",
-  api: "API / IT",
+  machine: "OT/PLC",
+  api: "API/IT",
   logic: "Logic",
   architecture: "Zones",
 };
@@ -76,7 +77,11 @@ export default function ShapePalette({
   const [tab, setTab] = useState("Shapes");
   const [query, search] = useState("");
   const [cat, setCat] = useState<"all" | ShapeCategory>("all");
+  const [collapsed, setCollapsed] = useState<Partial<Record<ShapeCategory, boolean>>>({});
   const s = useFlowStore();
+
+  const toggleGroup = (grp: ShapeCategory) =>
+    setCollapsed((prev) => ({ ...prev, [grp]: !prev[grp] }));
 
   const q = query.trim().toLowerCase();
   const matches = shapes.filter((k) => {
@@ -90,9 +95,9 @@ export default function ShapePalette({
     cat === "all" ? ["logic", "machine", "api", "architecture"] : [cat];
 
   return (
-    <Layout.Sider width={244} theme="light" className="palette">
+    <Layout.Sider width={256} theme="light" className="palette">
       <div className="pane-heading">
-        <span>Component Library</span>
+        <span className="pane-title">Components</span>
         <div className="pane-heading-actions">
           <Tooltip title="Automation & API Templates">
             <button
@@ -127,7 +132,7 @@ export default function ShapePalette({
               aria-pressed={tab === name}
               onClick={() => setTab(name)}
             >
-              <I size={15} />
+              <I size={14} />
               {name === "Shapes" ? "Blocks" : "Layers"}
               {name === "Layers" && (
                 <span className="tab-count">{page.layers.length}</span>
@@ -137,86 +142,114 @@ export default function ShapePalette({
         })}
       </div>
       {tab === "Shapes" ? (
-        <div className="palette-content">
-          <Input
-            prefix={<Search size={14} />}
-            aria-label="Filter blocks"
-            placeholder="Search PLC, API, Webhook…"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-            allowClear
-          />
-          <div className="cat-pills" role="tablist" aria-label="Block categories">
-            {CATEGORIES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="tab"
-                aria-selected={cat === c}
-                className={cat === c ? "cat-pill active" : "cat-pill"}
-                onClick={() => setCat(c)}
-              >
-                {SHORT_CAT_LABELS[c]}
-              </button>
-            ))}
+        <>
+          <div className="palette-controls">
+            <Input
+              prefix={<Search size={13} />}
+              aria-label="Filter blocks"
+              placeholder="Filter blocks, PLC, API…"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              allowClear
+            />
+            <div className="cat-pills" role="tablist" aria-label="Block categories">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="tab"
+                  aria-selected={cat === c}
+                  className={cat === c ? "cat-pill active" : "cat-pill"}
+                  onClick={() => setCat(c)}
+                >
+                  {SHORT_CAT_LABELS[c]}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {orderedGroups.map((grp) => {
-            const groupShapes = matches.filter((k) => shapeCategory[k] === grp);
-            if (!groupShapes.length) return null;
-            return (
-              <div key={grp} className="palette-group">
-                <h4 className="section-kicker">
-                  <span>{categoryLabels[grp]}</span>
-                  <span>{groupShapes.length}</span>
-                </h4>
-                <div className="shape-grid">
-                  {groupShapes.map((k) => (
-                    <Tooltip
-                      key={k}
-                      title={shapeHints[k]}
-                      placement="right"
-                      mouseEnterDelay={0.5}
-                    >
-                      <button
-                        type="button"
-                        className="shape-card"
-                        draggable
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("shape", k);
-                          e.dataTransfer.effectAllowed = "copy";
-                        }}
-                        onClick={() => onAdd(k)}
-                      >
-                        <GripVertical className="card-grip" size={11} />
-                        <div className={"sample sample-" + k}>
-                          <ShapeSvg
-                            shape={k}
-                            fill={colors[k][0]}
-                            stroke={colors[k][1]}
-                            mini
-                          />
-                        </div>
-                        <span>{names[k]}</span>
-                      </button>
-                    </Tooltip>
-                  ))}
+          <div className="palette-content">
+            {orderedGroups.map((grp) => {
+              const groupShapes = matches.filter((k) => shapeCategory[k] === grp);
+              if (!groupShapes.length) return null;
+              const isOpen = q.length > 0 || !collapsed[grp];
+              return (
+                <div
+                  key={grp}
+                  className={`palette-group${isOpen ? "" : " is-collapsed"}`}
+                >
+                  <button
+                    type="button"
+                    className="palette-group-header"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleGroup(grp)}
+                  >
+                    <ChevronDown size={12} className="group-chevron" />
+                    <span className="group-title">{categoryLabels[grp]}</span>
+                    <span className="group-count">{groupShapes.length}</span>
+                  </button>
+                  {isOpen && (
+                    <div className="shape-grid">
+                      {groupShapes.map((k) => (
+                        <Tooltip
+                          key={k}
+                          title={shapeHints[k]}
+                          placement="right"
+                          mouseEnterDelay={0.45}
+                        >
+                          <button
+                            type="button"
+                            className="shape-card"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("shape", k);
+                              e.dataTransfer.effectAllowed = "copy";
+                            }}
+                            onClick={() => onAdd(k)}
+                          >
+                            <GripVertical className="card-grip" size={11} />
+                            <div className={"sample sample-" + k}>
+                              <ShapeSvg
+                                shape={k}
+                                fill={colors[k][0]}
+                                stroke={colors[k][1]}
+                                mini
+                              />
+                            </div>
+                            <span className="shape-card-label">{names[k]}</span>
+                          </button>
+                        </Tooltip>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
 
-          {matches.length === 0 ? (
-            <p className="palette-hint" role="status">
-              No matching blocks. Try "PLC", "API", or "Queue".
-            </p>
-          ) : (
-            <p className="palette-hint">
-              <MousePointer2 size={13} />
-              Click, drag, or press <kbd>Tab</kbd> on canvas
-            </p>
-          )}
-        </div>
+            {matches.length === 0 && (
+              <div className="palette-empty" role="status">
+                <p>No blocks match "{query.trim()}"</p>
+                <button
+                  type="button"
+                  className="palette-reset-btn"
+                  onClick={() => {
+                    search("");
+                    setCat("all");
+                  }}
+                >
+                  Clear filter
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="palette-footer">
+            <MousePointer2 size={12} />
+            <span>
+              Click, drag, or press <kbd>Tab</kbd>
+            </span>
+          </div>
+        </>
       ) : (
         <div className="palette-content">
           <h4 className="section-kicker">

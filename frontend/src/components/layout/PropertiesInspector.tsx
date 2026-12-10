@@ -62,10 +62,12 @@ type Settings = { grid: number; snap: boolean; dots: boolean; map: boolean };
 
 export function Section({
   title,
+  badge,
   defaultOpen = true,
   children,
 }: {
   title: string;
+  badge?: React.ReactNode;
   defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
@@ -80,14 +82,51 @@ export function Section({
           aria-controls={id}
           onClick={() => setExpanded(!expanded)}
         >
-          {title}
-          <ChevronDown size={13} />
+          <span className="section-kicker-left">
+            <span>{title}</span>
+            {badge !== undefined && badge !== null && badge !== "" && (
+              <span className="section-badge">{badge}</span>
+            )}
+          </span>
+          <ChevronDown size={13} className="section-chevron" />
         </button>
       </h4>
       <div id={id} hidden={!expanded}>
         {children}
       </div>
     </section>
+  );
+}
+
+function SegmentedToggle({
+  options,
+  value,
+  disabled,
+  ariaLabel,
+  onChange,
+}: {
+  options: { value: string; label: string }[];
+  value: string;
+  disabled?: boolean;
+  ariaLabel: string;
+  onChange: (val: string) => void;
+}) {
+  return (
+    <div className="ins-segmented" role="radiogroup" aria-label={ariaLabel}>
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          role="radio"
+          aria-checked={value === opt.value}
+          disabled={disabled}
+          className={value === opt.value ? "active" : ""}
+          onClick={() => onChange(opt.value)}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -240,23 +279,188 @@ export default function PropertiesInspector({
   const targetNode = e ? page.nodes.find((nd) => nd.id === e.target) : undefined;
   const edgeMeta = (e?.data ?? {}) as EdgeMeta;
 
+  const payloadRaw = n?.data.payload?.trim() ?? "";
+  let payloadState: "empty" | "valid" | "invalid" = "empty";
+  if (payloadRaw) {
+    try {
+      JSON.parse(payloadRaw);
+      payloadState = "valid";
+    } catch {
+      payloadState = "invalid";
+    }
+  }
+
+  const selectionTag = isMulti
+    ? `${selectedNodes.length} blocks`
+    : n
+      ? "Block"
+      : e
+        ? "Wire"
+        : "Canvas";
+
   return (
-    <Layout.Sider width={284} theme="light" className="inspector">
+    <Layout.Sider width={300} theme="light" className="inspector">
       <div className="pane-heading">
-        <span>Inspector</span>
+        <span className="pane-title-group">
+          <span className="pane-title">Inspector</span>
+          <span className="pane-context-pill">{selectionTag}</span>
+        </span>
         {onCollapse ? (
-          <button
-            type="button"
-            title="Collapse inspector"
-            aria-label="Collapse inspector"
-            onClick={onCollapse}
-          >
-            <PanelRightClose size={16} />
-          </button>
+          <Tooltip title="Collapse inspector">
+            <button
+              type="button"
+              aria-label="Collapse inspector"
+              onClick={onCollapse}
+            >
+              <PanelRightClose size={16} />
+            </button>
+          </Tooltip>
         ) : (
           <SlidersHorizontal size={15} />
         )}
       </div>
+
+      {isMulti && (
+        <div className="ins-identity">
+          <div
+            className="identity-icon"
+            style={{ background: "var(--bg-accent)", color: "#2563eb" }}
+          >
+            <Layers3 size={17} />
+          </div>
+          <div className="identity-copy">
+            <strong>{selectedNodes.length} blocks selected</strong>
+            <small>Batch editing mode</small>
+          </div>
+          <div className="identity-actions">
+            {onDuplicate && (
+              <Tooltip title="Duplicate selected (Ctrl D)">
+                <button
+                  type="button"
+                  disabled={!!locked}
+                  aria-label="Duplicate selected"
+                  onClick={onDuplicate}
+                >
+                  <Copy size={14} />
+                </button>
+              </Tooltip>
+            )}
+            <Tooltip title="Delete selected (Del)">
+              <button
+                type="button"
+                className="danger"
+                disabled={!!locked}
+                aria-label="Delete selected"
+                onClick={removeSelection}
+              >
+                <Trash2 size={14} />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+      )}
+
+      {!isMulti && n && (
+        <div className="ins-identity">
+          <div
+            className="identity-icon"
+            style={{
+              background: n.data.fill,
+              color: n.data.stroke,
+              borderColor: n.data.stroke + "44",
+            }}
+          >
+            <Icon size={18} />
+          </div>
+          <div className="identity-copy">
+            <strong title={n.data.label || names[n.data.shape]}>
+              {n.data.label?.trim() || names[n.data.shape]}
+            </strong>
+            <small>
+              {locked ? (
+                <span className="locked-note">
+                  <Lock size={10} /> Layer locked
+                </span>
+              ) : (
+                <span className="identity-sub">
+                  <span>{names[n.data.shape]}</span>
+                  {n.data.protocol && (
+                    <span className="identity-proto">{n.data.protocol}</span>
+                  )}
+                </span>
+              )}
+            </small>
+          </div>
+          <div className="identity-actions">
+            {onDuplicate && (
+              <Tooltip title="Duplicate (Ctrl D)">
+                <button
+                  type="button"
+                  disabled={!!locked}
+                  aria-label="Duplicate shape"
+                  onClick={onDuplicate}
+                >
+                  <Copy size={14} />
+                </button>
+              </Tooltip>
+            )}
+            <Tooltip title="Delete (Del)">
+              <button
+                type="button"
+                className="danger"
+                disabled={!!locked}
+                aria-label="Delete shape"
+                onClick={removeSelection}
+              >
+                <Trash2 size={14} />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+      )}
+
+      {!isMulti && !n && e && (
+        <div className="ins-identity">
+          <div
+            className="identity-icon"
+            style={{ background: "var(--bg-accent)", color: "#2563eb" }}
+          >
+            <GitCommitHorizontal size={17} />
+          </div>
+          <div className="identity-copy">
+            <strong>Connection Wire</strong>
+            <small
+              title={`${sourceNode?.data.label ?? ""} → ${targetNode?.data.label ?? ""}`}
+            >
+              {sourceNode?.data.label || "Source"}{" "}
+              {edgeMeta.bidirectional ? "↔" : "→"}{" "}
+              {targetNode?.data.label || "Target"}
+            </small>
+          </div>
+          <div className="identity-actions">
+            <Tooltip title="Reverse direction">
+              <button
+                type="button"
+                aria-label="Reverse connection"
+                onClick={reverseEdge}
+              >
+                <ArrowLeftRight size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip title="Delete connection (Del)">
+              <button
+                type="button"
+                className="danger"
+                aria-label="Delete connection"
+                onClick={removeSelection}
+              >
+                <Trash2 size={14} />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+      )}
+
       <Form
         layout="vertical"
         size="small"
@@ -265,43 +469,6 @@ export default function PropertiesInspector({
       >
         {isMulti ? (
           <>
-            <div className="ins-identity">
-              <div
-                className="identity-icon"
-                style={{ background: "#eef3ff", color: "#2563eb" }}
-              >
-                <Layers3 size={18} />
-              </div>
-              <div className="identity-copy">
-                <strong>{selectedNodes.length} blocks selected</strong>
-                <small>Batch editing mode</small>
-              </div>
-              <div className="identity-actions">
-                {onDuplicate && (
-                  <Tooltip title="Duplicate selected (Ctrl D)">
-                    <button
-                      type="button"
-                      disabled={!!locked}
-                      aria-label="Duplicate selected"
-                      onClick={onDuplicate}
-                    >
-                      <Copy size={14} />
-                    </button>
-                  </Tooltip>
-                )}
-                <Tooltip title="Delete selected (Del)">
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={!!locked}
-                    aria-label="Delete selected"
-                    onClick={removeSelection}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </Tooltip>
-              </div>
-            </div>
             <Section title="Batch appearance">
               <div className="field-row">
                 <span>Fill color</span>
@@ -326,27 +493,31 @@ export default function PropertiesInspector({
                 ))}
               </div>
               <div className="field-row">
+                <span>Border style</span>
+                <SegmentedToggle
+                  ariaLabel="Batch border style"
+                  disabled={!!locked}
+                  value={selectedNodes[0].data.dashed ? "Dashed" : "Solid"}
+                  options={[
+                    { value: "Solid", label: "Solid" },
+                    { value: "Dashed", label: "Dashed" },
+                  ]}
+                  onChange={(v) =>
+                    updateSelected((nd) => (nd.data.dashed = v === "Dashed"))
+                  }
+                />
+              </div>
+              <div className="field-row">
                 <span>Font size</span>
                 <InputNumber
                   aria-label="Batch font size"
-                  prefix={<CaseSensitive size={15} />}
+                  prefix={<CaseSensitive size={14} />}
                   suffix="px"
                   min={8}
                   max={64}
                   value={selectedNodes[0].data.fontSize}
                   onChange={(v) =>
                     v && updateSelected((nd) => (nd.data.fontSize = v))
-                  }
-                />
-              </div>
-              <div className="field-row">
-                <span>Border style</span>
-                <Select
-                  aria-label="Batch border style"
-                  value={selectedNodes[0].data.dashed ? "Dashed" : "Solid"}
-                  options={["Solid", "Dashed"].map((v) => ({ value: v }))}
-                  onChange={(v) =>
-                    updateSelected((nd) => (nd.data.dashed = v === "Dashed"))
                   }
                 />
               </div>
@@ -368,52 +539,6 @@ export default function PropertiesInspector({
           </>
         ) : n ? (
           <>
-            <div className="ins-identity">
-              <div
-                className="identity-icon"
-                style={{ background: n.data.fill, color: n.data.stroke }}
-              >
-                <Icon size={19} />
-              </div>
-              <div className="identity-copy">
-                <strong>{names[n.data.shape]}</strong>
-                <small>
-                  {locked ? (
-                    <span className="locked-note">
-                      <Lock size={10} /> Layer locked
-                    </span>
-                  ) : (
-                    n.data.protocol || "Selected block"
-                  )}
-                </small>
-              </div>
-              <div className="identity-actions">
-                {onDuplicate && (
-                  <Tooltip title="Duplicate (Ctrl D)">
-                    <button
-                      type="button"
-                      disabled={!!locked}
-                      aria-label="Duplicate shape"
-                      onClick={onDuplicate}
-                    >
-                      <Copy size={14} />
-                    </button>
-                  </Tooltip>
-                )}
-                <Tooltip title="Delete (Del)">
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={!!locked}
-                    aria-label="Delete shape"
-                    onClick={removeSelection}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </Tooltip>
-              </div>
-            </div>
-
             <Section title="Block content">
               <Form.Item label="Title / Action label">
                 <Input.TextArea
@@ -427,11 +552,10 @@ export default function PropertiesInspector({
                   }
                 />
               </Form.Item>
-              <div className="field-row" style={{ marginBottom: 8 }}>
+              <div className="field-row">
                 <span>Block type</span>
                 <Select
                   aria-label="Shape type"
-                  style={{ width: 150 }}
                   value={n.data.shape}
                   options={shapes.map((sh) => ({
                     value: sh,
@@ -467,7 +591,7 @@ export default function PropertiesInspector({
                 />
               </div>
               {n.data.shape === "module" && (
-                <Form.Item label="Drill-down linked page" style={{ marginTop: 8 }}>
+                <Form.Item label="Drill-down linked page" style={{ marginTop: 10 }}>
                   <Select
                     allowClear
                     placeholder="Select sub-flow page…"
@@ -481,12 +605,11 @@ export default function PropertiesInspector({
               )}
             </Section>
 
-            <Section title="Automation & API spec">
-              <div className="field-row" style={{ marginBottom: 9 }}>
+            <Section title="Automation & API spec" badge={n.data.protocol || undefined}>
+              <div className="field-row" style={{ marginBottom: 10 }}>
                 <span>Protocol / Method</span>
                 <AutoComplete
                   allowClear
-                  style={{ width: 142 }}
                   placeholder="POST, OPC-UA…"
                   value={n.data.protocol ?? ""}
                   options={PROTOCOL_OPTIONS.map((p) => ({ value: p }))}
@@ -528,7 +651,7 @@ export default function PropertiesInspector({
                     onChange={(ev) => setMetaKey("owner", ev.target.value)}
                   />
                 </Form.Item>
-                <Form.Item label="SLA / Cycle / Retry">
+                <Form.Item label="SLA / Cycle">
                   <Input
                     placeholder="e.g. 150ms · 3x"
                     value={n.data.sla ?? ""}
@@ -541,7 +664,6 @@ export default function PropertiesInspector({
                 <span>Status badge</span>
                 <Select
                   allowClear
-                  style={{ width: 130 }}
                   placeholder="None"
                   value={getMetaKey("status") || undefined}
                   options={STATUS_OPTIONS.map((st) => ({ value: st }))}
@@ -551,9 +673,18 @@ export default function PropertiesInspector({
 
               {n.data.shape !== "group" && (
                 <Form.Item
+                  className="payload-form-item"
                   label={
                     <span className="payload-label-row">
-                      <span>Payload / Signal JSON</span>
+                      <span className="payload-label-title">
+                        <span>Payload JSON</span>
+                        {payloadState === "valid" && (
+                          <span className="json-dot valid" title="Valid JSON" />
+                        )}
+                        {payloadState === "invalid" && (
+                          <span className="json-dot invalid" title="Invalid JSON syntax" />
+                        )}
+                      </span>
                       <span className="payload-actions">
                         <button
                           type="button"
@@ -590,7 +721,7 @@ export default function PropertiesInspector({
                   }
                 >
                   <Input.TextArea
-                    className="mono-textarea"
+                    className={`mono-textarea${payloadState === "invalid" ? " is-invalid" : ""}`}
                     spellCheck={false}
                     autoSize={{ minRows: 3, maxRows: 8 }}
                     placeholder='{"orderId": "1024", "signal": "READY"}'
@@ -616,6 +747,7 @@ export default function PropertiesInspector({
                     type="button"
                     key={c}
                     aria-label={"Fill " + c}
+                    title={c.toUpperCase()}
                     disabled={!!locked}
                     className={n.data.fill.toLowerCase() === c ? "picked" : ""}
                     style={{ background: c }}
@@ -633,10 +765,14 @@ export default function PropertiesInspector({
               </div>
               <div className="field-row">
                 <span>Border style</span>
-                <Select
-                  aria-label="Border style"
+                <SegmentedToggle
+                  ariaLabel="Border style"
+                  disabled={!!locked}
                   value={n.data.dashed ? "Dashed" : "Solid"}
-                  options={["Solid", "Dashed"].map((v) => ({ value: v }))}
+                  options={[
+                    { value: "Solid", label: "Solid" },
+                    { value: "Dashed", label: "Dashed" },
+                  ]}
                   onChange={(v) => data({ dashed: v === "Dashed" })}
                 />
               </div>
@@ -644,7 +780,7 @@ export default function PropertiesInspector({
                 <span>Font size</span>
                 <InputNumber
                   aria-label="Font size"
-                  prefix={<CaseSensitive size={15} />}
+                  prefix={<CaseSensitive size={14} />}
                   suffix="px"
                   min={8}
                   max={64}
@@ -660,7 +796,11 @@ export default function PropertiesInspector({
               </div>
             </Section>
 
-            <Section title="Geometry & layer" defaultOpen={false}>
+            <Section
+              title="Geometry & layer"
+              badge={`${Math.round(n.width ?? 176)}×${Math.round(n.height ?? 56)}`}
+              defaultOpen={false}
+            >
               <div className="position-grid" style={{ marginBottom: 10 }}>
                 {(["X", "Y", "W", "H"] as const).map((k, i) => (
                   <InputNumber
@@ -702,6 +842,7 @@ export default function PropertiesInspector({
 
             <Section
               title="Extra metadata tags"
+              badge={n.data.metadata.length > 0 ? n.data.metadata.length : undefined}
               defaultOpen={n.data.metadata.length > 0}
             >
               <Form.List name="metadata">
@@ -760,45 +901,6 @@ export default function PropertiesInspector({
           </>
         ) : e ? (
           <>
-            <div className="ins-identity">
-              <div
-                className="identity-icon"
-                style={{ background: "#eef3ff", color: "#2563eb" }}
-              >
-                <GitCommitHorizontal size={18} />
-              </div>
-              <div className="identity-copy">
-                <strong>Connection Wire</strong>
-                <small
-                  title={`${sourceNode?.data.label ?? ""} → ${targetNode?.data.label ?? ""}`}
-                >
-                  {sourceNode?.data.label || "Source"}{" "}
-                  {edgeMeta.bidirectional ? "↔" : "→"}{" "}
-                  {targetNode?.data.label || "Target"}
-                </small>
-              </div>
-              <div className="identity-actions">
-                <Tooltip title="Reverse direction">
-                  <button
-                    type="button"
-                    aria-label="Reverse connection"
-                    onClick={reverseEdge}
-                  >
-                    <ArrowLeftRight size={14} />
-                  </button>
-                </Tooltip>
-                <Tooltip title="Delete connection (Del)">
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label="Delete connection"
-                    onClick={removeSelection}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </Tooltip>
-              </div>
-            </div>
             <Section title="Signal & API wire semantics">
               <Form.Item label="Connection type">
                 <Select
@@ -878,10 +980,15 @@ export default function PropertiesInspector({
                   onChange={(type) => changeEdge({ type })}
                 />
               </Form.Item>
-              <Form.Item label="Line style">
-                <Select
+              <div className="field-row" style={{ marginBottom: 10 }}>
+                <span>Line style</span>
+                <SegmentedToggle
+                  ariaLabel="Line style"
                   value={e.style?.strokeDasharray ? "Dashed" : "Solid"}
-                  options={[{ value: "Dashed" }, { value: "Solid" }]}
+                  options={[
+                    { value: "Solid", label: "Solid" },
+                    { value: "Dashed", label: "Dashed" },
+                  ]}
                   onChange={(v) =>
                     changeEdge({
                       style: {
@@ -891,7 +998,7 @@ export default function PropertiesInspector({
                     })
                   }
                 />
-              </Form.Item>
+              </div>
               <div className="field-row">
                 <span>Animated packet stream</span>
                 <Switch
