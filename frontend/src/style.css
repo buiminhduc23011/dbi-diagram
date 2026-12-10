@@ -894,16 +894,27 @@ button:disabled {
 .node-resize-line {
   border-color: #3b82f6 !important;
   border-width: 1px !important;
+  pointer-events: none !important;
 }
 
 .node-resize-handle {
-  width: 11px !important;
-  height: 11px !important;
+  width: 12px !important;
+  height: 12px !important;
   background: var(--bg-panel) !important;
   border: 2px solid #2563eb !important;
   border-radius: 3px !important;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28) !important;
+  z-index: 15 !important;
   transition: background-color 0.12s ease, scale 0.12s ease;
+}
+
+/* Screen-sized hit padding: stays ~26px wide at normal zoom, capped so it
+   cannot cover a small node. */
+.node-resize-handle::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * min(7px * var(--rf-zoom-inv, 1), 10px));
+  border-radius: 4px;
 }
 
 .node-resize-handle:hover {
@@ -919,9 +930,9 @@ button:disabled {
 }
 
 .shape-node .react-flow__handle {
-  opacity: 0;
-  width: 10px;
-  height: 10px;
+  opacity: 0.55;
+  width: 9px;
+  height: 9px;
   background: var(--bg-panel);
   border: 2px solid #2563eb;
   border-radius: 999px;
@@ -933,34 +944,44 @@ button:disabled {
     background-color 0.12s ease;
 }
 
-/* Larger invisible hit area so ports are easy to grab without a pixel hunt. */
+/* Larger invisible hit area so ports are easy to grab without a pixel hunt.
+   The padding grows at lower zoom to keep a screen-sized target, but is capped
+   in flow space so it can never swallow a whole (small) node. */
 .shape-node .react-flow__handle::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  inset: calc(-1 * min(9px * var(--rf-zoom-inv, 1), 14px));
   border-radius: 999px;
 }
 
 .shape-node:hover .react-flow__handle,
 .shape-node.chosen .react-flow__handle,
 .react-flow__handle.connectingfrom,
-.react-flow__handle.connecting {
+.react-flow__handle.connecting,
+.react-flow__handle.valid {
   opacity: 1;
 }
 
 .shape-node .react-flow__handle:hover {
-  scale: 1.3;
+  scale: 1.35;
   background: #2563eb;
 }
 
 .react-flow__handle.connectingfrom {
-  scale: 1.3;
+  scale: 1.35;
   background: #2563eb !important;
+}
+
+/* The port under the pointer while wiring up gets a green "drop here" look. */
+.react-flow__handle.valid {
+  scale: 1.4;
+  background: #16a34a !important;
+  border-color: #16a34a !important;
 }
 
 /* While a wire is being drawn, reveal every port as a drop target. */
 .react-flow:has(.react-flow__connectionline) .shape-node .react-flow__handle {
-  opacity: 1;
+  opacity: 0.95;
 }
 
 /* Quick-add + handles positioned cleanly outside connection handles */
@@ -969,6 +990,7 @@ button:disabled {
   position: absolute;
   width: 20px;
   height: 20px;
+  z-index: 12;
   border: 1px solid #93c5fd;
   border-radius: 999px;
   background: var(--bg-panel);

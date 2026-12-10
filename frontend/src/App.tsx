@@ -218,6 +218,14 @@ function Tool({
 
 function Zoom({ onReset }: { onReset: () => void }) {
   const { zoom } = useViewport();
+  // Keep port / resize hit areas the same physical size on screen no matter
+  // the zoom level: the CSS uses 1/zoom to scale the invisible hit padding.
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--rf-zoom-inv",
+      String(1 / (zoom || 1)),
+    );
+  }, [zoom]);
   return (
     <Tooltip title="Reset zoom to 100%" mouseEnterDelay={0.45}>
       <button type="button" className="zoom-value" onClick={onReset}>
@@ -277,6 +285,10 @@ export default function App() {
   const pointerPos = useRef<{ x: number; y: number }>({ x: 480, y: 300 });
   const dragRef = useRef<Record<string, XYPosition>>({});
   const guideSnap = useRef<{ dx?: number; dy?: number }>({});
+  const guideHold = useRef<{ x?: number; y?: number }>({});
+  const dragLead = useRef<string | null>(null);
+  const nodeCache = useRef<Map<string, FNode>>(new Map());
+  const darkDataCache = useRef(new WeakMap<object, FNode["data"]>());
 
   const { dark, toggle: toggleTheme } = useTheme();
   const [present, setPresent] = useState(false);
@@ -845,18 +857,26 @@ export default function App() {
   );
 
   const nodes = useMemo(
-    () =>
-      visiblePage.nodes.map((n) => {
+    () => {
+      const previous = nodeCache.current;
+      const next = new Map<string, FNode>();
+      const built = visiblePage.nodes.map((n) => {
         const layer = p.layers.find((l) => l.id === n.data.layer);
         const isActive = sim.activeNode === n.id;
         const isVisited = !isActive && visitedNodeSet.has(n.id);
         const hasIssue = panel === "validate" && issueNodeIds.has(n.id);
+        let data = n.data;
+        if (dark && n.data.fill === colors[n.data.shape][0]) {
+          let cached = darkDataCache.current.get(n.data);
+          if (!cached) {
+            cached = { ...n.data, fill: darkFills[n.data.shape] };
+            darkDataCache.current.set(n.data, cached);
+          }
+          data = cached;
+        }
         return {
           ...n,
-          data:
-            dark && n.data.fill === colors[n.data.shape][0]
-              ? { ...n.data, fill: darkFills[n.data.shape] }
-              : n.data,
+          data,
           position: drag[n.id] ?? n.position,
           width: sizing[n.id]?.width ?? n.width,
           height: sizing[n.id]?.height ?? n.height,
@@ -872,7 +892,32 @@ export default function App() {
             (hasIssue ? "has-val-issue " : "") +
             (isActive ? "sim-active" : isVisited ? "sim-visited" : ""),
         };
-      }),
+      });
+      // Reuse the previous object for untouched nodes so React Flow does not
+      // re-render every node while one node is being dragged or resized.
+      const result = built.map((n) => {
+        const old = previous.get(n.id);
+        const same =
+          old &&
+          old.position.x === n.position.x &&
+          old.position.y === n.position.y &&
+          old.width === n.width &&
+          old.height === n.height &&
+          old.selected === n.selected &&
+          old.hidden === n.hidden &&
+          old.draggable === n.draggable &&
+          old.connectable === n.connectable &&
+          old.zIndex === n.zIndex &&
+          old.className === n.className &&
+          old.data === n.data &&
+          old.type === n.type;
+        const value = (same ? old : n) as FNode;
+        next.set(value.id, value);
+        return value;
+      });
+      nodeCache.current = next;
+      return result;
+    },
     [
       present,
       dark,
@@ -967,6 +1012,76 @@ export default function App() {
       const groupId = laneDrag.current?.group.id;
       if (groupId && positions[groupId])
         Object.assign(positions, lanePositions(positions[groupId]));
+      // Magnetic alignment applied live: nudge the moving node(s) onto a
+      // neighbour's edge or centre while the pointer is still down, so the
+      // drop lands exactly on the guide line instead of jumping afterwards.
+      if (!laneDrag.current) {
+        const leadId = dragLead.current;
+        const lead = leadId ? positions[leadId] : undefined;
+        if (leadId && lead) {
+          const src = p.nodes.find((n) => n.id === leadId);
+          const w = sizing[leadId]?.width ?? src?.width ?? 176;
+          const h = sizing[leadId]?.height ?? src?.height ?? 56;
+          const tol = Math.max(4, 8 / (rf.getZoom() || 1));
+          const moved = new Set(Object.keys(positions));
+          const xa = [lead.x, lead.x + w / 2, lead.x + w];
+          const ya = [lead.y, lead.y + h / 2, lead.y + h];
+          let bx: { line: number; delta: number } | undefined;
+          let by: { line: number; delta: number } | undefined;
+          for (const o of p.nodes) {
+            if (moved.has(o.id) || hiddenIds.has(o.id)) continue;
+            const ow = o.width ?? 176,
+              oh = o.height ?? 56;
+            for (const line of [o.position.x, o.position.x + ow / 2, o.position.x + ow])
+              for (const a of xa) {
+                const delta = line - a;
+                if (Math.abs(delta) <= tol && (!bx || Math.abs(delta) < Math.abs(bx.delta)))
+                  bx = { line, delta };
+              }
+            for (const line of [o.position.y, o.position.y + oh / 2, o.position.y + oh])
+              for (const a of ya) {
+                const delta = line - a;
+                if (Math.abs(delta) <= tol && (!by || Math.abs(delta) < Math.abs(by.delta)))
+                  by = { line, delta };
+              }
+          }
+          // Hysteresis: once an axis locks onto a guide, keep it until the
+          // pointer pulls clearly away. Without this the node flickers between
+          // snapped and free when hovering exactly at the tolerance edge.
+          const held = guideHold.current;
+          if (!bx && held.x !== undefined) {
+            let near: { line: number; delta: number } | undefined;
+            for (const a of xa) {
+              const delta = held.x - a;
+              if (!near || Math.abs(delta) < Math.abs(near.delta))
+                near = { line: held.x, delta };
+            }
+            if (near && Math.abs(near.delta) <= tol * 1.7) bx = near;
+          }
+          if (!by && held.y !== undefined) {
+            let near: { line: number; delta: number } | undefined;
+            for (const a of ya) {
+              const delta = held.y - a;
+              if (!near || Math.abs(delta) < Math.abs(near.delta))
+                near = { line: held.y, delta };
+            }
+            if (near && Math.abs(near.delta) <= tol * 1.7) by = near;
+          }
+          if (bx || by)
+            for (const id of moved)
+              positions[id] = {
+                x: positions[id].x + (bx?.delta ?? 0),
+                y: positions[id].y + (by?.delta ?? 0),
+              };
+          guideHold.current = { x: bx?.line, y: by?.line };
+          guideSnap.current = { dx: bx?.delta, dy: by?.delta };
+          setGuide((old) =>
+            old.x === bx?.line && old.y === by?.line
+              ? old
+              : { x: bx?.line, y: by?.line },
+          );
+        }
+      }
       dragRef.current = { ...dragRef.current, ...positions };
       setDrag((old) => ({ ...old, ...positions }));
       if (Date.now() - moveAt.current > 65) {
@@ -1839,6 +1954,9 @@ export default function App() {
               }}
               onNodeDragStart={(event, n) => {
                 guideSnap.current = {};
+                guideHold.current = {};
+                setGuide({});
+                dragLead.current = n.id;
                 const group = p.nodes.find((v) => v.id === n.id);
                 laneDrag.current = null;
                 if (group?.data.shape === "group" && !event.altKey) {
@@ -1860,90 +1978,39 @@ export default function App() {
                 }
                 dragging.current = true;
               }}
-              onNodeDrag={(_, n) => {
-                if (laneDrag.current) {
-                  guideSnap.current = {};
-                  setGuide((old) =>
-                    old.x === undefined && old.y === undefined ? old : {},
-                  );
-                  return;
-                }
-                // Magnetic alignment: compare left/center/right (and top/middle/
-                // bottom) anchors against every other node, tolerating a few
-                // pixels of screen distance at the current zoom.
-                const zoom = rf.getZoom() || 1;
-                const tol = Math.max(5, 8 / zoom);
-                const w = n.width ?? n.measured?.width ?? 176;
-                const h = n.height ?? n.measured?.height ?? 56;
-                const xAnchors = (x: number, width: number) => [
-                  x,
-                  x + width / 2,
-                  x + width,
-                ];
-                const yAnchors = (y: number, height: number) => [
-                  y,
-                  y + height / 2,
-                  y + height,
-                ];
-                let bx: { line: number; delta: number } | undefined;
-                let by: { line: number; delta: number } | undefined;
-                for (const o of p.nodes) {
-                  if (o.id === n.id || hiddenIds.has(o.id)) continue;
-                  const ow = o.width ?? 176,
-                    oh = o.height ?? 56;
-                  for (const line of xAnchors(o.position.x, ow))
-                    for (const a of xAnchors(n.position.x, w)) {
-                      const delta = line - a;
-                      if (
-                        Math.abs(delta) <= tol &&
-                        (!bx || Math.abs(delta) < Math.abs(bx.delta))
-                      )
-                        bx = { line, delta };
-                    }
-                  for (const line of yAnchors(o.position.y, oh))
-                    for (const a of yAnchors(n.position.y, h)) {
-                      const delta = line - a;
-                      if (
-                        Math.abs(delta) <= tol &&
-                        (!by || Math.abs(delta) < Math.abs(by.delta))
-                      )
-                        by = { line, delta };
-                    }
-                }
-                guideSnap.current = { dx: bx?.delta, dy: by?.delta };
-                setGuide((old) =>
-                  old.x === bx?.line && old.y === by?.line
-                    ? old
-                    : { x: bx?.line, y: by?.line },
-                );
-              }}
               onNodeDragStop={(_, n, dragged) => {
                 const grid = settings.grid;
                 const snap = (v: number) =>
                   settings.snap ? Math.round(v / grid) * grid : Math.round(v);
                 const { dx, dy } = guideSnap.current;
                 const lead = dragged.find((d) => d.id === n.id) ?? dragged[0];
-                const targetX = lead
+                const leadPos = lead
+                  ? (dragRef.current[lead.id] ?? lead.position)
+                  : undefined;
+                // guideSnap is already folded into dragRef positions while
+                // dragging; this only aligns whatever is left to the grid.
+                const targetX = leadPos
                   ? dx !== undefined
-                    ? Math.round(lead.position.x + dx)
-                    : snap(lead.position.x)
+                    ? Math.round(leadPos.x)
+                    : snap(leadPos.x)
                   : 0;
-                const targetY = lead
+                const targetY = leadPos
                   ? dy !== undefined
-                    ? Math.round(lead.position.y + dy)
-                    : snap(lead.position.y)
+                    ? Math.round(leadPos.y)
+                    : snap(leadPos.y)
                   : 0;
-                const offX = lead ? targetX - lead.position.x : 0;
-                const offY = lead ? targetY - lead.position.y : 0;
+                const offX = leadPos ? targetX - leadPos.x : 0;
+                const offY = leadPos ? targetY - leadPos.y : 0;
                 s.pageEdit((pg) => {
                   for (const d of dragged) {
                     const target = pg.nodes.find((o) => o.id === d.id);
                     if (!target) continue;
                     // Move the whole selection by the lead node's snapped
                     // delta so relative spacing stays intact.
+                    const pos = dragRef.current[d.id] ?? d.position;
                     target.position = {
-                      x: Math.round(d.position.x + offX),
-                      y: Math.round(d.position.y + offY),
+                      x: Math.round(pos.x + offX),
+                      y: Math.round(pos.y + offY),
                     };
                   }
                   const group = pg.nodes.find(
@@ -1957,7 +2024,9 @@ export default function App() {
                   }
                 });
                 laneDrag.current = null;
+                dragLead.current = null;
                 guideSnap.current = {};
+                guideHold.current = {};
                 dragRef.current = {};
                 setDrag({});
                 setGuide({});
@@ -1965,11 +2034,9 @@ export default function App() {
                 connected("Delta", p.id, { positions: {} });
               }}
               onMoveEnd={(event, v) => {
-                if (event)
-                  s.pageEdit((pg) => {
-                    pg.viewport = v;
-                  }, false);
+                if (event) s.setViewport(v);
               }}
+              nodeDragThreshold={2}
               elementsSelectable={!present}
               panOnDrag={panning || present ? [0, 1] : [1]}
               nodesDraggable={!panning}

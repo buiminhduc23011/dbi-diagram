@@ -24,6 +24,7 @@ type State = {
   undo: (redo?: boolean) => void;
   select: (ids: string[], edge?: string | null) => void;
   switchPage: (id: string) => void;
+  setViewport: (v: Doc["pages"][number]["viewport"]) => void;
   checkpoint: () => void;
 };
 export const useFlowStore = create<State>((set, get) => ({
@@ -84,6 +85,20 @@ export const useFlowStore = create<State>((set, get) => ({
   switchPage: (pageId) => {
     if (get().doc.pages.some((p) => p.id === pageId))
       set({ pageId, selected: [], edgeId: null });
+  },
+  // Viewport changes are frequent and must not clone every node/edge, so this
+  // patches just the active page instead of going through `edit`.
+  setViewport: (viewport) => {
+    const s = get();
+    set({
+      doc: {
+        ...s.doc,
+        pages: s.doc.pages.map((p) =>
+          p.id === s.pageId ? { ...p, viewport } : p,
+        ),
+      },
+      revision: s.revision + 1,
+    });
   },
 }));
 export const current = () => {
