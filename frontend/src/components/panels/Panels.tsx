@@ -386,7 +386,7 @@ export function Panels({
           <Button
             size="small"
             type={autoPlay ? "primary" : "default"}
-            icon={autoPlay ? <Pause size={13} /> : <Play size={13} />}
+            icon={autoPlay ? <Pause size={16} /> : <Play size={16} />}
             disabled={!here || isFinished || isDecision}
             onClick={() => {
               if (stopped) stop(false);
@@ -398,7 +398,7 @@ export function Panels({
           <Tooltip title="Step back one node">
             <Button
               size="small"
-              icon={<StepBack size={13} />}
+              icon={<StepBack size={16} />}
               disabled={trace.length <= 1}
               onClick={stepBack}
             >
@@ -408,7 +408,7 @@ export function Panels({
           <Tooltip title="Restart from Start terminal">
             <Button
               size="small"
-              icon={<RotateCcw size={13} />}
+              icon={<RotateCcw size={16} />}
               onClick={() => start(false, false)}
             >
               Restart

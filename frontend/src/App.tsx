@@ -177,7 +177,7 @@ function Tool({
   title,
   onClick,
   children,
-  active = false,
+  active,
   disabled = false,
   danger = false,
 }: {
@@ -193,6 +193,7 @@ function Tool({
       <button
         type="button"
         aria-label={title}
+        aria-pressed={active}
         className={
           "tool" + (active ? " active" : "") + (danger ? " danger" : "")
         }
@@ -1332,7 +1333,7 @@ export default function App() {
                 type="primary"
                 aria-label="Export or import"
                 className="export-menu icon-export-btn"
-                icon={<Download size={14} />}
+                icon={<Download size={16} />}
               >
                 <ChevronDown size={12} />
               </Button>
@@ -1419,6 +1420,7 @@ export default function App() {
             className={
               "tool validate-btn " + (panel === "validate" ? "active" : "")
             }
+            aria-pressed={panel === "validate"}
             aria-label="Validate flow"
             onClick={() => toggle("validate")}
           >
@@ -1449,15 +1451,15 @@ export default function App() {
           <button
             type="button"
             className={
-              "sim-btn icon-sim-btn" + (panel === "simulate" ? " active" : "")
+              "sim-btn" + (panel === "simulate" ? " active" : "")
             }
-            aria-label="Simulate"
+            aria-label={panel === "simulate" ? "Stop simulation" : "Simulate flow"}
             onClick={() => toggle("simulate")}
           >
             {panel === "simulate" ? (
-              <StopIcon size={12} fill="currentColor" />
+              <StopIcon size={16} fill="currentColor" />
             ) : (
-              <Play size={14} fill="currentColor" />
+              <Play size={16} fill="currentColor" />
             )}
           </button>
         </Tooltip>
