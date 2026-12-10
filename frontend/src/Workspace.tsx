@@ -172,19 +172,6 @@ export function Login() {
           <img width="36" src="/icon.png" /> Flow Studio
         </h1>
         {error && <Alert type="error" message={error} />}
-        <Button
-          type="primary"
-          block
-          size="large"
-          icon={<GoogleOutlined />}
-          href={
-            "/api/auth/google/login?returnUrl=" + encodeURIComponent(destination)
-          }
-        >
-          Tiếp tục với Google
-        </Button>
-        <p>Tài khoản sẽ được tự động tạo khi bạn đăng nhập lần đầu.</p>
-        <Divider plain>hoặc đăng nhập bằng tài khoản</Divider>
         <Form
           layout="vertical"
           onFinish={async (values) => {
@@ -218,6 +205,18 @@ export function Login() {
             Đăng nhập
           </Button>
         </Form>
+        <Divider plain>hoặc</Divider>
+        <Button
+          block
+          size="large"
+          icon={<GoogleOutlined style={{ color: "#4285F4" }} />}
+          href={
+            "/api/auth/google/login?returnUrl=" + encodeURIComponent(destination)
+          }
+        >
+          Tiếp tục với Google
+        </Button>
+        <p>Tài khoản sẽ được tự động tạo khi bạn đăng nhập lần đầu.</p>
       </Card>
     </main>
   );
