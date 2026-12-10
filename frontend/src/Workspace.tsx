@@ -5,6 +5,7 @@ import {
   Avatar,
   Button,
   Card,
+  Divider,
   Dropdown,
   Empty,
   Form,
@@ -12,7 +13,6 @@ import {
   Modal,
   Select,
   Space,
-  Tabs,
   Typography,
 } from "antd";
 import { GoogleOutlined } from "@ant-design/icons";
@@ -172,72 +172,52 @@ export function Login() {
           <img width="36" src="/icon.png" /> Flow Studio
         </h1>
         {error && <Alert type="error" message={error} />}
-        <Tabs
-          items={[
-            {
-              key: "google",
-              label: "Người dùng",
-              children: (
-                <>
-                  <Button
-                    type="primary"
-                    block
-                    size="large"
-                    icon={<GoogleOutlined />}
-                    href={
-                      "/api/auth/google/login?returnUrl=" +
-                      encodeURIComponent(destination)
-                    }
-                  >
-                    Tiếp tục với Google
-                  </Button>
-                  <p>
-                    Tài khoản sẽ được tự động tạo khi bạn đăng nhập lần đầu.
-                  </p>
-                </>
-              ),
-            },
-            {
-              key: "admin",
-              label: "Quản trị viên",
-              children: (
-                <Form
-                  layout="vertical"
-                  onFinish={async (values) => {
-                    try {
-                      await http.post("/auth/admin/login", values);
-                      location.replace(destination);
-                    } catch (e: any) {
-                      setError(
-                        e.response?.status === 429
-                          ? "Quá nhiều lần đăng nhập sai. Thử lại sau 15 phút."
-                          : "Đăng nhập thất bại.",
-                      );
-                    }
-                  }}
-                >
-                  <Form.Item
-                    name="username"
-                    label="Tên đăng nhập"
-                    rules={[{ required: true }]}
-                  >
-                    <Input autoComplete="username" />
-                  </Form.Item>
-                  <Form.Item
-                    name="password"
-                    label="Mật khẩu"
-                    rules={[{ required: true }]}
-                  >
-                    <Input.Password autoComplete="current-password" />
-                  </Form.Item>
-                  <Button htmlType="submit" type="primary" block>
-                    Đăng nhập
-                  </Button>
-                </Form>
-              ),
-            },
-          ]}
-        />
+        <Button
+          type="primary"
+          block
+          size="large"
+          icon={<GoogleOutlined />}
+          href={
+            "/api/auth/google/login?returnUrl=" + encodeURIComponent(destination)
+          }
+        >
+          Tiếp tục với Google
+        </Button>
+        <p>Tài khoản sẽ được tự động tạo khi bạn đăng nhập lần đầu.</p>
+        <Divider plain>hoặc đăng nhập bằng tài khoản</Divider>
+        <Form
+          layout="vertical"
+          onFinish={async (values) => {
+            try {
+              await http.post("/auth/admin/login", values);
+              location.replace(destination);
+            } catch (e: any) {
+              setError(
+                e.response?.status === 429
+                  ? "Quá nhiều lần đăng nhập sai. Thử lại sau 15 phút."
+                  : "Đăng nhập thất bại.",
+              );
+            }
+          }}
+        >
+          <Form.Item
+            name="username"
+            label="Tên đăng nhập"
+            rules={[{ required: true }]}
+          >
+            <Input autoComplete="username" />
+          </Form.Item>
+          <Form.Item
+            name="password"
+            label="Mật khẩu"
+            rules={[{ required: true }]}
+          >
+            <Input.Password autoComplete="current-password" />
+          </Form.Item>
+          <Button htmlType="submit" type="primary" block>
+            Đăng nhập
+          </Button>
+        </Form>
       </Card>
     </main>
   );
