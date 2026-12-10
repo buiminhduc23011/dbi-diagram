@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Modal } from "antd";
 import { ArrowRight, Search } from "lucide-react";
-import { names, type FNode, type Page } from "../../model";
+import { names, protocolTone, type FNode, type Page } from "../../model";
 import { glyphs } from "../nodes/CustomShapeNode";
 
 export default function ShapeFinder({
@@ -20,14 +20,24 @@ export default function ShapeFinder({
   const results = useRef<HTMLDivElement>(null);
   const matches = useMemo(() => {
     if (!open) return [];
-    const words = query.trim().toLocaleLowerCase().split(/\s+/);
+    const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     return pages.flatMap((page) => {
       const visible = new Set(
         page.layers.filter((l) => l.visible).map((l) => l.id),
       );
       return page.nodes
         .filter((node) => {
-          const text = [node.data.label, names[node.data.shape], page.name]
+          const metaStr = node.data.metadata
+            .map((m) => `${m.key} ${m.value}`)
+            .join(" ");
+          const text = [
+            node.data.label,
+            names[node.data.shape],
+            node.data.protocol ?? "",
+            node.data.endpoint ?? "",
+            metaStr,
+            page.name,
+          ]
             .join(" ")
             .toLocaleLowerCase();
           return (
@@ -42,10 +52,10 @@ export default function ShapeFinder({
   return (
     <Modal
       open={open}
-      title="Find a shape"
+      title="Find block, endpoint, or signal"
       className="shape-finder"
       footer={null}
-      width={480}
+      width={500}
       onCancel={close}
       afterOpenChange={(shown) => {
         if (shown) input.current?.focus();
@@ -59,8 +69,8 @@ export default function ShapeFinder({
           autoFocus
           type="search"
           value={query}
-          aria-label="Find by label, shape type or page"
-          placeholder="Search by label, shape type or page…"
+          aria-label="Find by label, endpoint, protocol, shape type or page"
+          placeholder="Search label, /api/endpoint, PLC address, POST, page…"
           onChange={(e) => {
             setQuery(e.target.value);
             results.current?.scrollTo(0, 0);
@@ -80,7 +90,7 @@ export default function ShapeFinder({
         />
       </label>
       <p className="finder-count" role="status">
-        {matches.length} visible {matches.length === 1 ? "shape" : "shapes"}{" "}
+        {matches.length} visible {matches.length === 1 ? "block" : "blocks"}{" "}
         across this workspace
       </p>
       <div
@@ -109,14 +119,29 @@ export default function ShapeFinder({
             >
               <span
                 className="finder-icon"
-                style={{ background: node.data.fill }}
+                style={{
+                  background: node.data.fill,
+                  color: node.data.stroke,
+                }}
               >
                 <Icon size={18} />
               </span>
               <span className="finder-label">
-                <strong>{node.data.label || names[node.data.shape]}</strong>
+                <strong>
+                  {node.data.protocol && (
+                    <em
+                      className={
+                        "finder-proto proto-" + protocolTone(node.data.protocol)
+                      }
+                    >
+                      {node.data.protocol}
+                    </em>
+                  )}
+                  {node.data.label || names[node.data.shape]}
+                </strong>
                 <small>
                   {page.name} · {names[node.data.shape]}
+                  {node.data.endpoint ? ` · ${node.data.endpoint}` : ""}
                 </small>
               </span>
               <ArrowRight size={15} />
@@ -126,8 +151,8 @@ export default function ShapeFinder({
         {!matches.length && (
           <p className="finder-empty">
             {query.trim()
-              ? "No matches. Try a different label, shape type or page."
-              : "Add a shape or show a layer to find shapes here."}
+              ? "No matches. Try a different label, endpoint, protocol or page."
+              : "Add a block or show a layer to find items here."}
           </p>
         )}
       </div>

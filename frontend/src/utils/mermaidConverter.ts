@@ -1,44 +1,82 @@
 import { node, edge, type Page, type Shape } from "../model";
 import { layout } from "./autoLayout";
+
 const wrap: Record<Shape, [string, string]> = {
   terminal: ["([", "])"],
   process: ["[", "]"],
   decision: ["{", "}"],
+  delay: ["([", "])"],
+  machine: ["[[", "]]"],
   io: ["[/", "/]"],
-  module: ["[[", "]]"],
+  api: ["(", ")"],
+  event: ["{{", "}}"],
+  queue: ["[(", ")]"],
   database: ["[(", ")]"],
+  external: [">", "]"],
+  module: ["[[", "]]"],
   group: ["[", "]"],
 };
+
+const canonicalImportOrder: Shape[] = [
+  "event",
+  "terminal",
+  "module",
+  "database",
+  "io",
+  "decision",
+  "api",
+  "external",
+  "process",
+];
+
 const esc = (v: string) =>
   v
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
     .replaceAll("|", "&#124;")
     .replaceAll("\n", " ");
+
 const un = (v: string) =>
   v
     .replaceAll("&#124;", "|")
     .replaceAll("&quot;", '"')
     .replaceAll("&amp;", "&");
+
 const ident = (s: string) => "n_" + s.replaceAll("-", "_");
+
 export function toMermaid(p: Page) {
   return [
     "flowchart " + (p.direction ?? "TB"),
-    ...p.nodes.map((n) => {
-      const [a, b] = wrap[n.data.shape];
-      return "  " + ident(n.id) + a + '"' + esc(n.data.label) + '"' + b;
-    }),
-    ...p.edges.map(
-      (e) =>
+    ...p.nodes
+      .filter((n) => n.data.shape !== "group")
+      .map((n) => {
+        const [a, b] = wrap[n.data.shape];
+        const prefix = n.data.protocol ? `[${n.data.protocol}] ` : "";
+        const suffix = n.data.endpoint ? ` (${n.data.endpoint})` : "";
+        return (
+          "  " +
+          ident(n.id) +
+          a +
+          '"' +
+          esc(prefix + n.data.label + suffix) +
+          '"' +
+          b
+        );
+      }),
+    ...p.edges.map((e) => {
+      const arrow = e.style?.strokeDasharray ? " -.->" : " -->";
+      return (
         "  " +
         ident(e.source) +
-        " -->" +
+        arrow +
         (e.label ? "|" + esc(String(e.label)) + "|" : "") +
         " " +
-        ident(e.target),
-    ),
+        ident(e.target)
+      );
+    }),
   ].join("\n");
 }
+
 export function fromMermaid(code: string, p: Page) {
   const lines = code
     .trim()
@@ -50,13 +88,13 @@ export function fromMermaid(code: string, p: Page) {
   const prior = new Map(p.nodes.map((n) => [ident(n.id), n]));
   const nodes = new Map<string, Page["nodes"][number]>();
   const edges: Page["edges"] = [];
+
   function parse(s: string) {
     const m = s.trim().match(/^([\w-]+)(.*)$/);
     if (!m) throw Error("Invalid node: " + s);
     const [, id, raw] = m;
     const old = nodes.get(id) ?? prior.get(id);
-    const shape = (Object.keys(wrap) as Shape[])
-      .filter((k) => k !== "group")
+    const shape = [...canonicalImportOrder]
       .sort((a, b) => wrap[b][0].length - wrap[a][0].length)
       .find((k) => raw.startsWith(wrap[k][0]) && raw.endsWith(wrap[k][1]));
     if (raw && !shape) throw Error("Unsupported node syntax: " + s);
@@ -72,14 +110,19 @@ export function fromMermaid(code: string, p: Page) {
       : node(shape ?? "process", label, 0, 0, id);
     if (shape) {
       n.data.shape =
-        old?.data.shape === "group" && shape === "process" ? "group" : shape;
+        old && wrap[old.data.shape][0] === wrap[shape][0]
+          ? old.data.shape
+          : shape;
       n.data.label = label;
     }
     nodes.set(id, n);
     return n.id;
   }
+
   for (const line of lines) {
-    const m = line.match(/^(.+?)\s*-->\s*(?:\|([^|]*)\|\s*)?(.+)$/);
+    const m = line.match(
+      /^(.+?)\s*(?:-->|-\.->|==>)\s*(?:\|([^|]*)\|\s*)?(.+)$/,
+    );
     if (m) {
       const a = parse(m[1]),
         b = parse(m[3]);
@@ -87,12 +130,19 @@ export function fromMermaid(code: string, p: Page) {
         (e) =>
           e.source === a && e.target === b && !edges.some((x) => x.id === e.id),
       );
-      edges.push({ ...(old ?? edge(a, b)), label: un(m[2] ?? "") });
+      const created = { ...(old ?? edge(a, b)), label: un(m[2] ?? "") };
+      if (line.includes("-.->")) {
+        created.style = { ...created.style, strokeDasharray: "5 4" };
+      }
+      edges.push(created);
     } else parse(line);
   }
+  const preservedGroups = p.nodes.filter((n) => n.data.shape === "group");
   const newNodes = [...nodes.values()];
-  const changed = newNodes.some((n) => !p.nodes.some((old) => old.id === n.id));
-  p.nodes = newNodes;
+  const changed = newNodes.some(
+    (n) => !p.nodes.some((old) => old.id === n.id),
+  );
+  p.nodes = [...preservedGroups, ...newNodes];
   p.edges = edges;
   const direction = head[1].toUpperCase() === "LR" ? "LR" : "TB";
   if (changed || direction !== (p.direction ?? "TB")) layout(p, direction);

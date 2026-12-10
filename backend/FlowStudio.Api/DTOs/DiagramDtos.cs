@@ -36,7 +36,7 @@ public class DiagramValidator : AbstractValidator<DiagramWrite>
                     var pos = n.GetProperty("position");
                     var d = n.GetProperty("data");
                     if (!Number(pos, "x") || !Number(pos, "y") || !Text(d, "shape") ||
-                        !new[] { "terminal", "process", "decision", "io", "module", "database", "group" }.Contains(d.GetProperty("shape").GetString()) ||
+                        !new[] { "terminal", "process", "decision", "io", "module", "database", "group", "api", "event", "machine", "queue", "delay", "external" }.Contains(d.GetProperty("shape").GetString()) ||
                         !Text(d, "label") || !Text(d, "fill") || !Text(d, "stroke") || !Number(d, "fontSize") ||
                         !Text(d, "layer") || !layers.Contains(d.GetProperty("layer").GetString()!) || !Array(d, "metadata")) return false;
                     foreach (var m in d.GetProperty("metadata").EnumerateArray())

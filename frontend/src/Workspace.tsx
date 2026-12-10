@@ -13,10 +13,26 @@ import {
   Modal,
   Select,
   Space,
+  Tabs,
   Typography,
 } from "antd";
+import {
+  FolderKanban,
+  Clock,
+  Archive,
+  Plus,
+  MoreHorizontal,
+  Workflow,
+  Cpu,
+  Globe,
+  Sun,
+  Moon,
+  ArrowLeft,
+  FileStack,
+} from "lucide-react";
 import { http, user, logout, editor } from "./api/session";
 import { blank } from "./model";
+import { templateCatalog, templatePages } from "./utils/starterFlow";
 import { useTheme } from "./theme/useTheme";
 
 function GoogleIcon() {
@@ -52,6 +68,7 @@ export type Project = {
   updatedAt: string;
   diagrams?: Diagram[];
 };
+
 type Diagram = {
   id: string;
   title: string;
@@ -59,7 +76,9 @@ type Diagram = {
   projectId?: string;
   pageCount?: number;
 };
+
 export const when = (s?: string) => (s ? new Date(s).toLocaleString() : "—");
+
 export function Account() {
   const { toggle } = useTheme();
   const [settings, show] = useState(false),
@@ -97,11 +116,11 @@ export function Account() {
           },
         }}
       >
-        <Button type="text" aria-label="Tài khoản">
+        <Button type="text" aria-label="Tài khoản" className="account-btn">
           <Avatar size="small" src={user.avatarUrl}>
             {user.displayName[0]}
           </Avatar>
-          {user.displayName}
+          <span className="account-name">{user.displayName}</span>
         </Button>
       </Dropdown>
       <Modal
@@ -114,8 +133,8 @@ export function Account() {
         }}
       >
         {tokens.map((t) => (
-          <p key={t.id}>
-            {t.name}{" "}
+          <div className="token-row" key={t.id}>
+            <span>{t.name}</span>
             <Button
               danger
               size="small"
@@ -130,16 +149,17 @@ export function Account() {
             >
               Thu hồi
             </Button>
-          </p>
+          </div>
         ))}
-        <Space.Compact>
+        <Space.Compact style={{ width: "100%", marginTop: 10 }}>
           <Input
-            placeholder="Tên token"
+            placeholder="Tên token (ví dụ: Claude / Cursor MCP)"
             maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <Button
+            type="primary"
             disabled={!name.trim()}
             onClick={async () => {
               try {
@@ -157,18 +177,22 @@ export function Account() {
           </Button>
         </Space.Compact>
         {secret && (
-          <p>
-            Sao chép token ngay. Giá trị này chỉ hiển thị một lần.
-            <br />
-            <Typography.Text copyable code>
-              {secret}
-            </Typography.Text>
-          </p>
+          <Alert
+            style={{ marginTop: 12 }}
+            type="success"
+            message="Sao chép token ngay. Giá trị này chỉ hiển thị một lần."
+            description={
+              <Typography.Text copyable code>
+                {secret}
+              </Typography.Text>
+            }
+          />
         )}
       </Modal>
     </>
   );
 }
+
 export function Login() {
   const params = new URLSearchParams(location.search);
   const path = params.get("returnUrl") || "/projects";
@@ -187,75 +211,133 @@ export function Login() {
     session_expired: "Phiên đăng nhập đã kết thúc.",
   };
   const [error, setError] = useState(errors[params.get("error") || ""]);
+  const [loginTab, setLoginTab] = useState("admin");
+
+  const googlePane = (
+    <div className="login-google-pane">
+      <Button
+        block
+        size="large"
+        icon={<GoogleIcon />}
+        href={
+          "/api/auth/google/login?returnUrl=" + encodeURIComponent(destination)
+        }
+      >
+        Tiếp tục với Google
+      </Button>
+      <p className="login-note">
+        Tài khoản và dự án mặc định sẽ được tự động khởi tạo khi đăng nhập lần
+        đầu.
+      </p>
+    </div>
+  );
+
+  const adminPane = (
+    <Form
+      layout="vertical"
+      onFinish={async (values) => {
+        try {
+          await http.post("/auth/admin/login", values);
+          location.replace(destination);
+        } catch (e: any) {
+          setError(
+            e.response?.status === 429
+              ? "Quá nhiều lần đăng nhập sai. Thử lại sau 15 phút."
+              : "Đăng nhập thất bại.",
+          );
+        }
+      }}
+    >
+      <Form.Item
+        name="username"
+        label="Tên đăng nhập"
+        rules={[{ required: true }]}
+      >
+        <Input autoComplete="username" placeholder="Nhập tài khoản…" />
+      </Form.Item>
+      <Form.Item
+        name="password"
+        label="Mật khẩu"
+        rules={[{ required: true }]}
+      >
+        <Input.Password
+          autoComplete="current-password"
+          placeholder="Nhập mật khẩu…"
+        />
+      </Form.Item>
+      <Button htmlType="submit" type="primary" size="large" block>
+        Đăng nhập
+      </Button>
+    </Form>
+  );
+
   return (
     <main className="login-screen">
-      <Card style={{ width: 410, maxWidth: "95vw" }}>
-        <h1>
-          <img width="36" src="/icon.png" /> Flow Studio
-        </h1>
-        {error && <Alert type="error" message={error} />}
-        <Form
-          layout="vertical"
-          onFinish={async (values) => {
-            try {
-              await http.post("/auth/admin/login", values);
-              location.replace(destination);
-            } catch (e: any) {
-              setError(
-                e.response?.status === 429
-                  ? "Quá nhiều lần đăng nhập sai. Thử lại sau 15 phút."
-                  : "Đăng nhập thất bại.",
-              );
-            }
-          }}
-        >
-          <Form.Item
-            name="username"
-            label="Tên đăng nhập"
-            rules={[{ required: true }]}
-          >
-            <Input autoComplete="username" />
-          </Form.Item>
-          <Form.Item
-            name="password"
-            label="Mật khẩu"
-            rules={[{ required: true }]}
-          >
-            <Input.Password autoComplete="current-password" />
-          </Form.Item>
-          <Button htmlType="submit" type="primary" block>
-            Đăng nhập
-          </Button>
-        </Form>
-        <Divider plain>hoặc</Divider>
-        <Button
-          block
-          size="large"
-          icon={<GoogleIcon />}
-          href={
-            "/api/auth/google/login?returnUrl=" + encodeURIComponent(destination)
-          }
-        >
-          Tiếp tục với Google
-        </Button>
-        <p>Tài khoản sẽ được tự động tạo khi bạn đăng nhập lần đầu.</p>
+      <Card className="login-card" style={{ width: 430, maxWidth: "94vw" }}>
+        <div className="login-brand-head">
+          <img width="40" height="40" src="/icon.png" alt="Flow Studio" />
+          <div>
+            <h1>Flow Studio</h1>
+            <span>Automation & API Process Architecture</span>
+          </div>
+        </div>
+        {error && (
+          <Alert
+            style={{ marginBottom: 14 }}
+            type="error"
+            showIcon
+            message={error}
+          />
+        )}
+        <Tabs
+          activeKey={loginTab}
+          onChange={setLoginTab}
+          items={[
+            {
+              key: "admin",
+              label: "Quản trị viên",
+              children: (
+                <>
+                  {adminPane}
+                  <Divider plain>hoặc</Divider>
+                  {googlePane}
+                </>
+              ),
+            },
+            {
+              key: "google",
+              label: "Google SSO",
+              children: googlePane,
+            },
+          ]}
+        />
       </Card>
     </main>
   );
 }
+
 export function Bar({ children }: { children?: React.ReactNode }) {
+  const { dark, toggle } = useTheme();
   return (
     <header className="workspace-bar">
-      <a href="/projects">
-        <img width="32" src="/icon.png" /> Flow Studio
+      <a href="/projects" className="ws-brand-link">
+        <img width="30" height="30" src="/icon.png" alt="Flow Studio" />
+        <span>Flow Studio</span>
       </a>
       {children}
       <span style={{ flex: 1 }} />
+      <Button
+        type="text"
+        aria-label="Toggle theme"
+        icon={dark ? <Sun size={16} /> : <Moon size={16} />}
+        onClick={toggle}
+      />
       {user.role === "Admin" && <Button href="/admin">Quản trị</Button>}
       <Account />
     </header>
   );
 }
+
 export function Projects({ id }: { id?: string }) {
   const { message, modal } = App.useApp();
   const [items, setItems] = useState<Project[]>([]),
@@ -274,6 +356,7 @@ export function Projects({ id }: { id?: string }) {
     [name, setName] = useState("");
   const [form] = Form.useForm();
   const refresh = () => reload((n) => n + 1);
+
   async function run(action: () => Promise<unknown>) {
     try {
       await action();
@@ -282,6 +365,7 @@ export function Projects({ id }: { id?: string }) {
       message.error(e.response?.data?.detail || "Thao tác thất bại.");
     }
   }
+
   useEffect(() => {
     let live = true;
     Promise.all([
@@ -306,10 +390,12 @@ export function Projects({ id }: { id?: string }) {
       live = false;
     };
   }, [id, view, q, revision]);
+
   function openForm(p: Project | null) {
     form.setFieldsValue(p || { name: "", description: "", color: "#2563eb" });
     setEdit(p);
   }
+
   function remove(path: string, title: string) {
     modal.confirm({
       title,
@@ -323,6 +409,21 @@ export function Projects({ id }: { id?: string }) {
         }),
     });
   }
+
+  function createFromTemplate(tplIndex: number) {
+    if (!id) return;
+    const tpl = templateCatalog[tplIndex];
+    const pgs = templatePages(tplIndex);
+    void run(async () => {
+      const { data } = await http.post("/diagrams", {
+        title: tpl.title,
+        pagesJson: JSON.stringify(pgs),
+        projectId: id,
+      });
+      location.assign(editor(data.id));
+    });
+  }
+
   const projects = items.filter((p) =>
     (p.name + " " + (p.description || ""))
       .toLowerCase()
@@ -331,12 +432,19 @@ export function Projects({ id }: { id?: string }) {
   const diagrams = (project?.diagrams || docs).filter((d) =>
     d.title.toLowerCase().includes(q.toLowerCase()),
   );
+
   function diagramCards() {
     return diagrams.length ? (
       diagrams.map((d) => (
         <Card
           key={d.id}
-          title={<a href={editor(d.id)}>{d.title}</a>}
+          className="ws-diagram-card"
+          title={
+            <a href={editor(d.id)} className="ws-card-link">
+              <Workflow size={16} />
+              <span>{d.title}</span>
+            </a>
+          }
           extra={
             <Dropdown
               menu={{
@@ -370,101 +478,177 @@ export function Projects({ id }: { id?: string }) {
                 },
               }}
             >
-              <Button aria-label="Thao tác sơ đồ">···</Button>
+              <Button
+                type="text"
+                size="small"
+                aria-label="Thao tác sơ đồ"
+                icon={<MoreHorizontal size={16} />}
+              />
             </Dropdown>
           }
         >
-          {d.pageCount != null && <p>{d.pageCount} trang</p>}
-          {when(d.updatedAt)}
+          <div className="ws-card-meta">
+            {d.pageCount != null && (
+              <span className="ws-pill">
+                <FileStack size={12} /> {d.pageCount} trang
+              </span>
+            )}
+            <small>Cập nhật {when(d.updatedAt)}</small>
+          </div>
         </Card>
       ))
     ) : (
-      <Empty description="Chưa có sơ đồ" />
+      <div className="ws-empty-wrap">
+        <Empty description="Chưa có sơ đồ nào trong mục này" />
+      </div>
     );
   }
+
   return (
     <main className="workspace-screen">
       <Bar>
         <Input.Search
-          placeholder="Tìm dự án hoặc sơ đồ"
+          placeholder="Tìm dự án hoặc sơ đồ…"
           value={q}
+          allowClear
           onChange={(e) => search(e.target.value)}
-          style={{ maxWidth: 300 }}
+          style={{ maxWidth: 320 }}
         />
         <Button type="primary" onClick={() => openForm(null)}>
           + Dự án mới
         </Button>
       </Bar>
       <div className="workspace-layout">
-        <aside>
-          {[
-            ["active", "Tất cả dự án"],
-            ["recent", "Gần đây"],
-            ["archived", "Đã lưu trữ"],
-          ].map(([key, text]) => (
-            <Button
-              block
-              type={!id && view === key ? "primary" : "text"}
-              key={key}
-              onClick={() => {
-                if (id) location.assign("/projects?view=" + key);
-                else setView(key);
-              }}
-            >
-              {text}
-            </Button>
-          ))}
-          <hr />
-          {items.map((p) => (
-            <Button key={p.id} block type="text" href={"/projects/" + p.id}>
-              <span style={{ color: p.color }}>●</span> {p.name} (
-              {p.diagramCount})
-            </Button>
-          ))}
+        <aside className="ws-sidebar">
+          <div className="ws-nav-group">
+            {[
+              ["active", "Tất cả dự án", FolderKanban],
+              ["recent", "Gần đây", Clock],
+              ["archived", "Đã lưu trữ", Archive],
+            ].map(([key, text, NavIcon]) => {
+              const IconComp = NavIcon as typeof FolderKanban;
+              const isAct = !id && view === key;
+              return (
+                <Button
+                  block
+                  className={isAct ? "ws-nav-btn active" : "ws-nav-btn"}
+                  type={isAct ? "primary" : "text"}
+                  key={String(key)}
+                  icon={<IconComp size={15} />}
+                  onClick={() => {
+                    if (id) location.assign("/projects?view=" + key);
+                    else setView(String(key));
+                  }}
+                >
+                  {String(text)}
+                </Button>
+              );
+            })}
+          </div>
+          <div className="ws-sidebar-kicker">Dự án của bạn</div>
+          <div className="ws-project-list">
+            {items.map((p) => (
+              <Button
+                key={p.id}
+                block
+                type={id === p.id ? "primary" : "text"}
+                className="ws-proj-item"
+                href={"/projects/" + p.id}
+              >
+                <span className="ws-proj-dot" style={{ color: p.color }}>
+                  ●
+                </span>
+                <span className="ws-proj-name">{p.name}</span>
+                <span className="ws-proj-count">{p.diagramCount}</span>
+              </Button>
+            ))}
+          </div>
         </aside>
-        <section>
-          {error && <Alert message={error} type="error" />}
+        <section className="ws-main">
+          {error && (
+            <Alert
+              style={{ marginBottom: 16 }}
+              message={error}
+              type="error"
+              showIcon
+            />
+          )}
           {id ? (
             <>
-              <a href="/projects">Dự án</a>
-              <h1>{project?.name}</h1>
-              <p>{project?.description}</p>
-              <Space>
-                <Button
-                  type="primary"
-                  onClick={() =>
-                    void run(async () => {
-                      const { data } = await http.post("/diagrams", {
-                        title: "Sơ đồ mới",
-                        pagesJson: JSON.stringify([blank()]),
-                        projectId: id,
-                      });
-                      location.assign(editor(data.id));
-                    })
-                  }
-                >
-                  + Tạo diagram mới
-                </Button>
-                <Button disabled={!project} onClick={() => openForm(project!)}>
-                  Sửa dự án
-                </Button>
-              </Space>
+              <div className="ws-project-hero">
+                <div>
+                  <a href="/projects" className="ws-back-link">
+                    <ArrowLeft size={14} /> Dự án
+                  </a>
+                  <h1>{project?.name}</h1>
+                  {project?.description && (
+                    <p className="ws-hero-desc">{project.description}</p>
+                  )}
+                </div>
+                <Space wrap>
+                  <Button
+                    type="primary"
+                    onClick={() =>
+                      void run(async () => {
+                        const { data } = await http.post("/diagrams", {
+                          title: "Sơ đồ mới",
+                          pagesJson: JSON.stringify([blank()]),
+                          projectId: id,
+                        });
+                        location.assign(editor(data.id));
+                      })
+                    }
+                  >
+                    + Tạo diagram mới
+                  </Button>
+                  <Dropdown
+                    menu={{
+                      items: templateCatalog.map((t, idx) => ({
+                        key: String(idx),
+                        icon:
+                          idx === 0 ? <Cpu size={14} /> : <Globe size={14} />,
+                        label: `${t.title} (${t.category})`,
+                      })),
+                      onClick: ({ key }) => createFromTemplate(Number(key)),
+                    }}
+                  >
+                    <Button icon={<Plus size={14} />}>
+                      Tạo từ mẫu PLC / API
+                    </Button>
+                  </Dropdown>
+                  <Button
+                    disabled={!project}
+                    onClick={() => openForm(project!)}
+                  >
+                    Sửa dự án
+                  </Button>
+                </Space>
+              </div>
               <div className="workspace-grid">{diagramCards()}</div>
             </>
           ) : (
             <>
-              <h1>
-                {view === "recent"
-                  ? "Sơ đồ gần đây"
-                  : view === "archived"
-                    ? "Dự án đã lưu trữ"
-                    : "Tất cả dự án"}
-              </h1>
+              <div className="ws-project-hero">
+                <div>
+                  <h1>
+                    {view === "recent"
+                      ? "Sơ đồ gần đây"
+                      : view === "archived"
+                        ? "Dự án đã lưu trữ"
+                        : "Không gian dự án"}
+                  </h1>
+                  <p className="ws-hero-desc">
+                    Quản lý sơ đồ luồng máy tự động hóa (PLC / SCADA / MES) và
+                    kiến trúc API tích hợp đối tác.
+                  </p>
+                </div>
+              </div>
               {view !== "recent" && (
                 <div className="workspace-grid">
                   {projects.map((p) => (
                     <Card
                       key={p.id}
+                      className="ws-project-card"
                       style={{ borderTop: "3px solid " + p.color }}
                       title={<a href={"/projects/" + p.id}>{p.name}</a>}
                       extra={
@@ -499,17 +683,29 @@ export function Projects({ id }: { id?: string }) {
                             },
                           }}
                         >
-                          <Button aria-label="Thao tác dự án">···</Button>
+                          <Button
+                            type="text"
+                            size="small"
+                            aria-label="Thao tác dự án"
+                            icon={<MoreHorizontal size={16} />}
+                          />
                         </Dropdown>
                       }
                     >
-                      <p>{p.description}</p>
-                      <Typography.Text type="secondary">
-                        {p.diagramCount} sơ đồ · {when(p.updatedAt)}
-                      </Typography.Text>
+                      {p.description && (
+                        <p className="ws-card-desc">{p.description}</p>
+                      )}
+                      <div className="ws-card-meta">
+                        <span className="ws-pill">{p.diagramCount} sơ đồ</span>
+                        <small>{when(p.updatedAt)}</small>
+                      </div>
                     </Card>
                   ))}
-                  {!projects.length && <Empty description="Chưa có dự án" />}
+                  {!projects.length && (
+                    <div className="ws-empty-wrap">
+                      <Empty description="Chưa có dự án" />
+                    </div>
+                  )}
                 </div>
               )}
               {(view === "recent" || q) && (
@@ -542,13 +738,19 @@ export function Projects({ id }: { id?: string }) {
             label="Tên dự án"
             rules={[{ required: true, whitespace: true }]}
           >
-            <Input maxLength={150} />
+            <Input
+              maxLength={150}
+              placeholder="Ví dụ: Dây chuyền lắp ráp Line A / Tích hợp SAP API"
+            />
           </Form.Item>
           <Form.Item name="description" label="Mô tả">
-            <Input.TextArea maxLength={500} />
+            <Input.TextArea
+              maxLength={500}
+              placeholder="Mô tả phạm vi hệ thống, máy móc hoặc đối tác API…"
+            />
           </Form.Item>
-          <Form.Item name="color" label="Màu">
-            <Input type="color" />
+          <Form.Item name="color" label="Màu nhận diện">
+            <Input type="color" style={{ width: 72, height: 34, padding: 2 }} />
           </Form.Item>
         </Form>
       </Modal>
@@ -570,7 +772,7 @@ export function Projects({ id }: { id?: string }) {
           style={{ width: "100%" }}
           value={target}
           onChange={setTarget}
-          placeholder="Chọn dự án"
+          placeholder="Chọn dự án đích"
           options={items
             .filter((p) => p.id !== (id || moving?.projectId))
             .map((p) => ({ label: p.name, value: p.id }))}

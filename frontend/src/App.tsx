@@ -34,7 +34,6 @@ import {
   TriangleAlert,
   Search,
   GitBranch,
-  ListTree,
   Download,
   Upload,
   Image as ImageIcon,
@@ -85,6 +84,10 @@ import {
   Tag,
   ArrowLeftRight,
   Sparkles,
+  Globe,
+  Cpu,
+  LayoutTemplate,
+  Repeat,
 } from "lucide-react";
 import {
   useFlowStore,
@@ -102,13 +105,20 @@ import {
   shapes,
   names,
   colors,
+  darkFills,
+  defaultLabels,
+  applyEdgeSemantic,
+  EDGE_SEMANTICS,
   parsePages,
   type Shape,
   type FNode,
+  type EdgeSemantic,
+  type EdgeMeta,
 } from "./model";
 import { useTheme } from "./theme/useTheme";
 import { TemplateGallery } from "./components/TemplateGallery";
 import { ContextMenu } from "./components/ContextMenu";
+import { QuickNodePicker } from "./components/QuickNodePicker";
 import CustomShapeNode from "./components/nodes/CustomShapeNode";
 import ShapePalette from "./components/layout/ShapePalette";
 import PropertiesInspector, {
@@ -120,7 +130,7 @@ import {
   type SimState,
 } from "./components/panels/Panels";
 import ShapeFinder from "./components/panels/ShapeFinder";
-import { addStarter } from "./utils/starterFlow";
+import { addStarter, type StarterKind } from "./utils/starterFlow";
 import { layout } from "./utils/autoLayout";
 import { download } from "./utils/exportUtils";
 import { issues } from "./utils/flowValidator";
@@ -158,20 +168,20 @@ function diff<T extends { id: string }>(before: T[], after: T[]) {
   };
 }
 
-const darkFills: Record<Shape, string> = {
-  terminal: "#194237",
-  process: "#203959",
-  decision: "#52421e",
-  io: "#3c3154",
-  module: "#293951",
-  database: "#383151",
-  group: "#243347",
-};
 const types = { shape: CustomShapeNode };
 const compactScreen = window.matchMedia("(max-width: 760px)");
 const findShortcut = /Mac|iPhone|iPad/.test(navigator.platform)
   ? "⌘ K"
   : "Ctrl K";
+
+const POPOVER_EDGE_CHIPS: [string, EdgeSemantic][] = [
+  ["200 OK", "success"],
+  ["Yes", "success"],
+  ["No", "error"],
+  ["Error / 5xx", "error"],
+  ["Webhook", "async"],
+  ["Signal ON", "signal"],
+];
 
 function Tool({
   title,
@@ -248,7 +258,21 @@ export default function App() {
       x: number;
       y: number;
       draft: string;
+    } | null>(null),
+    [quickPicker, setQuickPicker] = useState<{
+      x: number;
+      y: number;
+      flowPos: XYPosition;
+      sourceNodeId?: string;
+      sourceHandleId?: string;
     } | null>(null);
+
+  const connectOrigin = useRef<{
+    nodeId: string;
+    handleId: string;
+  } | null>(null);
+  const connectedOnDrop = useRef(false);
+  const pointerPos = useRef<{ x: number; y: number }>({ x: 480, y: 300 });
 
   const { dark, toggle: toggleTheme } = useTheme();
   const [present, setPresent] = useState(false);
@@ -278,6 +302,7 @@ export default function App() {
   ) {
     event.preventDefault();
     if (present) return;
+    setQuickPicker(null);
     if (target.node && !s.selected.includes(target.node))
       s.select([target.node]);
     if (target.edge) s.select([], target.edge);
@@ -285,6 +310,7 @@ export default function App() {
   }
   useEffect(() => {
     setMenu(null);
+    setQuickPicker(null);
     setSimRequest(0);
   }, [p.id, s.doc.id]);
   const [preview, setPreview] = useState<{
@@ -315,6 +341,10 @@ export default function App() {
   const inspect = compact ? mobilePane === "inspector" : desktopInspector;
   const panning = hand || spacePan;
   const pageIssues = useMemo(() => issues(p), [p]);
+  const issueNodeIds = useMemo(
+    () => new Set(pageIssues.map((i) => i.id).filter(Boolean)),
+    [pageIssues],
+  );
 
   const showLib = (open: boolean) =>
     compact ? setMobilePane(open ? "library" : "") : setDesktopLib(open);
@@ -494,8 +524,8 @@ export default function App() {
       focusTarget.current = null;
       if (target && p.nodes.some((n) => n.id === target.id)) {
         rf.setCenter(
-          target.position.x + (target.width ?? 172) / 2,
-          target.position.y + (target.height ?? 54) / 2,
+          target.position.x + (target.width ?? 176) / 2,
+          target.position.y + (target.height ?? 56) / 2,
           { zoom: 1.1 },
         );
       } else if (
@@ -521,10 +551,14 @@ export default function App() {
       void hub.current.invoke(event, s.doc.id, ...args).catch(() => {});
   };
 
-  const add = (shape: Shape, pos?: XYPosition) => {
+  const add = (
+    shape: Shape,
+    pos?: XYPosition,
+    connectFrom?: { nodeId: string; handleId: string },
+  ) => {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
-      message.info("Show and unlock a layer to add shapes.");
+      message.info("Show and unlock a layer to add blocks.");
       return;
     }
     const rect = canvas.current!.getBoundingClientRect(),
@@ -534,20 +568,7 @@ export default function App() {
           x: rect.left + rect.width * 0.5,
           y: rect.top + rect.height * 0.48,
         });
-    const n = node(
-      shape,
-      {
-        process: "New process",
-        decision: "Condition?",
-        terminal: "Start / End",
-        io: "Input / Output",
-        module: "Subroutine",
-        database: "Database",
-        group: "Group",
-      }[shape],
-      pt.x,
-      pt.y,
-    );
+    const n = node(shape, defaultLabels[shape], pt.x, pt.y);
     n.data.layer = layer.id;
     const w = n.width!,
       h = n.height!;
@@ -563,10 +584,10 @@ export default function App() {
           visible.has(other.data.layer) &&
           other.data.shape !== "group" &&
           other.position.x < n.position.x + w + 12 &&
-          other.position.x + (other.width ?? 172) + 12 > n.position.x,
+          other.position.x + (other.width ?? 176) + 12 > n.position.x,
       );
       for (const other of column.sort((a, b) => a.position.y - b.position.y)) {
-        const below = other.position.y + (other.height ?? 54) + 16;
+        const below = other.position.y + (other.height ?? 56) + 16;
         if (n.position.y + h + 12 <= other.position.y) break;
         if (n.position.y < below) {
           n.position.y = settings.snap
@@ -582,10 +603,72 @@ export default function App() {
           zoom: rf.getZoom(),
         });
     }
-    s.pageEdit((page) => page.nodes.push(n));
+    s.pageEdit((page) => {
+      page.nodes.push(n);
+      if (connectFrom) {
+        const src = page.nodes.find((o) => o.id === connectFrom.nodeId);
+        if (src) {
+          const dx = n.position.x - src.position.x;
+          const dy = n.position.y - src.position.y;
+          const sh = connectFrom.handleId || "bottom";
+          const th =
+            sh === "right"
+              ? "left"
+              : sh === "left"
+                ? "right"
+                : sh === "top"
+                  ? "bottom"
+                  : Math.abs(dx) > Math.abs(dy) * 1.4
+                    ? dx > 0
+                      ? "left"
+                      : "right"
+                    : dy >= 0
+                      ? "top"
+                      : "bottom";
+          let lbl = "";
+          let sem: EdgeSemantic = "default";
+          if (src.data.shape === "decision") {
+            const existing = new Set(
+              page.edges
+                .filter((e) => e.source === src.id)
+                .map((e) => String(e.label ?? "").trim().toLowerCase()),
+            );
+            if (sh === "left" && !existing.has("no")) {
+              lbl = "No";
+              sem = "error";
+            } else if (!existing.has("yes")) {
+              lbl = "Yes";
+              sem = "success";
+            } else if (!existing.has("no")) {
+              lbl = "No";
+              sem = "error";
+            }
+          }
+          page.edges.push(edge(src.id, n.id, sh, th, lbl, uid(), sem));
+        }
+      }
+    });
     s.select([n.id]);
     if (compact) setMobilePane("");
   };
+
+  const openCanvasQuickInsert = useCallback(() => {
+    if (present || !canvas.current) return;
+    const rect = canvas.current.getBoundingClientRect();
+    const px =
+      pointerPos.current.x >= rect.left && pointerPos.current.x <= rect.right
+        ? pointerPos.current.x
+        : rect.left + rect.width * 0.5;
+    const py =
+      pointerPos.current.y >= rect.top && pointerPos.current.y <= rect.bottom
+        ? pointerPos.current.y
+        : rect.top + rect.height * 0.45;
+    setQuickPicker({
+      x: px,
+      y: py,
+      flowPos: rf.screenToFlowPosition({ x: px, y: py }),
+    });
+  }, [present, rf]);
 
   const duplicate = useCallback(() => {
     const st = useFlowStore.getState();
@@ -631,7 +714,7 @@ export default function App() {
         return;
       }
       const inEditable = !!(e.target as HTMLElement)?.closest?.(
-        "input,textarea,[contenteditable],.ant-select,.ant-modal",
+        "input,textarea,[contenteditable],.ant-select,.ant-modal,.quick-picker",
       );
       if (inEditable) return;
       if (present) {
@@ -659,7 +742,15 @@ export default function App() {
         return;
       }
 
-      if (isModalPanel || menu) return;
+      if ((e.key === "Tab" || e.key === "/") && !ctrl && !isModalPanel && !menu) {
+        if (!(e.target as HTMLElement)?.closest?.("button,a")) {
+          e.preventDefault();
+          openCanvasQuickInsert();
+          return;
+        }
+      }
+
+      if (isModalPanel || menu || quickPicker) return;
 
       if (ctrl && ["a", "c", "x", "v"].includes(k)) {
         e.preventDefault();
@@ -700,7 +791,18 @@ export default function App() {
       window.removeEventListener("blur", clearSpace);
       window.removeEventListener("shortcuts", shortcuts);
     };
-  }, [s, flush, duplicate, panel, mobilePane, edgeEdit, present, menu]);
+  }, [
+    s,
+    flush,
+    duplicate,
+    panel,
+    mobilePane,
+    edgeEdit,
+    present,
+    menu,
+    quickPicker,
+    openCanvasQuickInsert,
+  ]);
 
   useEffect(() => {
     const prior = previous.current;
@@ -746,6 +848,7 @@ export default function App() {
         const layer = p.layers.find((l) => l.id === n.data.layer);
         const isActive = sim.activeNode === n.id;
         const isVisited = !isActive && visitedNodeSet.has(n.id);
+        const hasIssue = panel === "validate" && issueNodeIds.has(n.id);
         return {
           ...n,
           data:
@@ -762,6 +865,7 @@ export default function App() {
             (dark && n.data.fill === colors[n.data.shape][0]
               ? "dark-shape "
               : "") +
+            (hasIssue ? "has-val-issue " : "") +
             (isActive ? "sim-active" : isVisited ? "sim-visited" : ""),
         };
       }),
@@ -774,6 +878,8 @@ export default function App() {
       s.selected,
       sim.activeNode,
       visitedNodeSet,
+      panel,
+      issueNodeIds,
     ],
   );
 
@@ -791,11 +897,16 @@ export default function App() {
       visiblePage.edges.map((e) => {
         const isSelected = e.id === s.edgeId;
         const isSimEdge = visitedEdgeSet.has(e.id);
+        const meta = (e.data ?? {}) as EdgeMeta;
+        const baseStroke =
+          (meta.semantic && EDGE_SEMANTICS[meta.semantic]?.color) ||
+          (typeof e.style?.stroke === "string" ? e.style.stroke : "#778398");
         const strokeColor = isSimEdge
           ? "#2563eb"
           : isSelected
             ? "#2563eb"
-            : (e.style?.stroke ?? "#778398");
+            : baseStroke;
+        const isBidi = Boolean(meta.bidirectional || e.markerStart);
         return {
           ...e,
           hidden: hiddenIds.has(e.source) || hiddenIds.has(e.target),
@@ -804,7 +915,16 @@ export default function App() {
           style: {
             ...e.style,
             stroke: strokeColor,
-            strokeWidth: isSimEdge || isSelected ? 2.4 : 1.6,
+            strokeWidth: isSimEdge || isSelected ? 2.5 : 1.7,
+          },
+          labelStyle: {
+            fill: dark ? "#e2e8f0" : "#334155",
+            fontSize: 11.5,
+            fontWeight: 650,
+          },
+          labelBgStyle: {
+            fill: dark ? "#172538" : "#ffffff",
+            fillOpacity: 0.94,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
@@ -812,9 +932,19 @@ export default function App() {
             width: 15,
             height: 15,
           },
+          ...(isBidi
+            ? {
+                markerStart: {
+                  type: MarkerType.ArrowClosed,
+                  color: strokeColor,
+                  width: 15,
+                  height: 15,
+                },
+              }
+            : {}),
         };
       }),
-    [visiblePage.edges, hiddenIds, s.edgeId, visitedEdgeSet],
+    [visiblePage.edges, hiddenIds, s.edgeId, visitedEdgeSet, dark],
   );
 
   function changes(cs: NodeChange<FNode>[]) {
@@ -886,14 +1016,14 @@ export default function App() {
   ) => {
     const rect = canvas.current?.getBoundingClientRect();
     const x = Math.min(
-      window.innerWidth - 230,
+      window.innerWidth - 260,
       Math.max(
         16,
-        (clientX ?? (rect ? rect.left + rect.width / 2 : 400)) - 105,
+        (clientX ?? (rect ? rect.left + rect.width / 2 : 400)) - 125,
       ),
     );
     const y = Math.min(
-      window.innerHeight - 110,
+      window.innerHeight - 140,
       Math.max(60, (clientY ?? (rect ? rect.top + 88 : 160)) - 22),
     );
     setEdgeEdit({
@@ -904,12 +1034,15 @@ export default function App() {
     });
   };
 
-  const commitEdgeEdit = (value: string) => {
+  const commitEdgeEdit = (value: string, semantic?: EdgeSemantic) => {
     if (!edgeEdit) return;
     const targetId = edgeEdit.id;
     s.pageEdit((pg) => {
       const target = pg.edges.find((e) => e.id === targetId);
-      if (target) target.label = value.trim();
+      if (target) {
+        target.label = value.trim();
+        if (semantic) applyEdgeSemantic(target, semantic);
+      }
     });
     setEdgeEdit(null);
   };
@@ -953,7 +1086,7 @@ export default function App() {
           <Pencil size={14} />,
         ),
         group(
-          "Change shape",
+          "Change block type",
           shapes.map((shape) =>
             item(names[shape], () =>
               s.pageEdit((pg) => {
@@ -968,6 +1101,7 @@ export default function App() {
                   fill: defaults.data.fill,
                   stroke: defaults.data.stroke,
                   dashed: defaults.data.dashed,
+                  protocol: dst.data.protocol || defaults.data.protocol,
                 });
               }),
             ),
@@ -1010,12 +1144,13 @@ export default function App() {
     if (line) {
       const change = (fn: (e: Edge) => void) =>
         s.pageEdit((pg) => fn(pg.edges.find((e) => e.id === line.id)!));
+      const curMeta = (line.data ?? {}) as EdgeMeta;
       return [
         item(
           "Insert step here",
           () =>
             s.pageEdit((pg) => {
-              const step = node("process", "Process", pos.x - 86, pos.y - 27);
+              const step = node("process", "Process", pos.x - 88, pos.y - 28);
               step.data.layer = layer!.id;
               pg.nodes.push(step);
               const original = pg.edges.find((e) => e.id === line.id)!;
@@ -1033,20 +1168,44 @@ export default function App() {
           <PlusCircle size={14} />,
         ),
         group(
-          "Label",
-          ["Yes", "No"]
-            .map((v) =>
-              item(v, () =>
-                change((e) => {
-                  e.label = v;
-                }),
-              ),
-            )
-            .concat(
-              item("Custom…", () => openEdgeEditor(line, menu.x, menu.y)),
+          "Connection type",
+          (Object.keys(EDGE_SEMANTICS) as EdgeSemantic[]).map((sem) =>
+            item(EDGE_SEMANTICS[sem].label, () =>
+              change((e) => applyEdgeSemantic(e, sem)),
             ),
+          ),
+          false,
+          <Sparkles size={14} />,
+        ),
+        group(
+          "Quick label",
+          POPOVER_EDGE_CHIPS.map(([v, sem]) =>
+            item(v, () =>
+              change((e) => {
+                e.label = v;
+                applyEdgeSemantic(e, sem);
+              }),
+            ),
+          ).concat(
+            item("Custom…", () => openEdgeEditor(line, menu.x, menu.y)),
+          ),
           false,
           <Tag size={14} />,
+        ),
+        item(
+          curMeta.bidirectional
+            ? "Single-direction (→)"
+            : "Two-way sync (↔)",
+          () =>
+            change((e) =>
+              applyEdgeSemantic(
+                e,
+                ((e.data as EdgeMeta | undefined)?.semantic ?? "default"),
+                !curMeta.bidirectional,
+              ),
+            ),
+          false,
+          <Repeat size={14} />,
         ),
         item(
           "Reverse direction",
@@ -1083,7 +1242,7 @@ export default function App() {
     }
     return [
       group(
-        "Add shape",
+        "Add block",
         shapes.map((shape) => item(names[shape], () => add(shape, pos))),
         !layer,
         <Plus size={14} />,
@@ -1099,13 +1258,13 @@ export default function App() {
         "Auto-layout",
         [
           item(
-            "Vertical",
+            "Vertical (TB)",
             () => runAutoLayout("TB"),
             false,
             <ArrowDown size={14} />,
           ),
           item(
-            "Horizontal",
+            "Horizontal (LR)",
             () => runAutoLayout("LR"),
             false,
             <ArrowRight size={14} />,
@@ -1154,7 +1313,7 @@ export default function App() {
     </span>
   );
 
-  function startFlow(kind: "linear" | "decision") {
+  function startFlow(kind: StarterKind) {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
       message.info("Show and unlock a layer to add a starter flow.");
@@ -1162,7 +1321,7 @@ export default function App() {
     }
     s.pageEdit((pg) => addStarter(pg, kind, layer.id));
     s.select([]);
-    requestAnimationFrame(() => rf.fitView({ maxZoom: 1.1, padding: 0.3 }));
+    requestAnimationFrame(() => rf.fitView({ maxZoom: 1.1, padding: 0.28 }));
   }
 
   async function importFile(f?: File) {
@@ -1172,7 +1331,7 @@ export default function App() {
       if (/\.json$/i.test(f.name)) {
         const d = JSON.parse(raw);
         s.open({
-          projectId:s.doc.projectId,
+          projectId: s.doc.projectId,
           id: uid(),
           title: String(d.title || f.name).slice(0, 200),
           pages: parsePages(d.pages ?? JSON.parse(d.pagesJson)),
@@ -1201,6 +1360,16 @@ export default function App() {
       className={present ? "studio presenting" : "studio"}
       hasSider={false}
     >
+      <input
+        ref={file}
+        type="file"
+        accept=".json,.mmd,.mermaid,.txt"
+        hidden
+        onChange={(e) => {
+          void importFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
       {panel === "templates" && (
         <TemplateGallery close={() => setPanel("")} fit={fit} />
       )}
@@ -1211,6 +1380,28 @@ export default function App() {
           items={menuItems()}
         />
       )}
+      {quickPicker && (
+        <QuickNodePicker
+          x={quickPicker.x}
+          y={quickPicker.y}
+          connecting={!!quickPicker.sourceNodeId}
+          onClose={() => setQuickPicker(null)}
+          onPick={(shape) => {
+            const qp = quickPicker;
+            setQuickPicker(null);
+            add(
+              shape,
+              qp.flowPos,
+              qp.sourceNodeId
+                ? {
+                    nodeId: qp.sourceNodeId,
+                    handleId: qp.sourceHandleId ?? "bottom",
+                  }
+                : undefined,
+            );
+          }}
+        />
+      )}
       <Layout.Header className="header">
         <div className="brand">
           <span className="logo">
@@ -1218,10 +1409,20 @@ export default function App() {
           </span>
           <span className="brand-name">Flow Studio</span>
         </div>
-        <a href={"/projects/"+(s.doc.projectId||"")} onClick={async e=>{e.preventDefault();if(await flush())location.assign("/projects/"+(s.doc.projectId||""))}}>← {s.doc.projectName || "Dự án"}</a>
+        <a
+          className="workspace-link"
+          href={"/projects/" + (s.doc.projectId || "")}
+          onClick={async (e) => {
+            e.preventDefault();
+            if (await flush())
+              location.assign("/projects/" + (s.doc.projectId || ""));
+          }}
+        >
+          ← {s.doc.projectName || "Dự án"}
+        </a>
         <i className="divider" />
         <Tool
-          title="Workspaces"
+          title="Switch diagram in project"
           active={panel === "workspace"}
           onClick={() => {
             void flush();
@@ -1246,10 +1447,18 @@ export default function App() {
         {!compact && saveBadge}
         <div className="header-right">
           <Tool
+            title="Templates gallery"
+            active={panel === "templates"}
+            onClick={() => toggle("templates")}
+          >
+            <LayoutTemplate size={16} />
+          </Tool>
+          <Tool
             title="Presentation mode"
             onClick={() => {
               setPresent(true);
               setMenu(null);
+              setQuickPicker(null);
               setPanel("");
               setMobilePane("");
               s.select([]);
@@ -1317,7 +1526,7 @@ export default function App() {
                 {
                   key: "import",
                   icon: <Upload size={14} />,
-                  label: "Import file…",
+                  label: "Import JSON / Mermaid…",
                 },
               ],
               onClick: ({ key }) =>
@@ -1340,7 +1549,7 @@ export default function App() {
             </Tooltip>
           </Dropdown>
         </div>
-        <Account/>
+        <Account />
       </Layout.Header>
 
       <div className="command-bar">
@@ -1361,6 +1570,12 @@ export default function App() {
           </Tool>
         </div>
         <i className="divider" />
+        <Tool
+          title="Quick insert block (Tab or /)"
+          onClick={openCanvasQuickInsert}
+        >
+          <PlusCircle size={16} />
+        </Tool>
         <Tool
           title="Undo (Ctrl Z)"
           disabled={!s.past.length}
@@ -1388,13 +1603,13 @@ export default function App() {
               {
                 key: "LR",
                 icon: <ArrowRight size={14} />,
-                label: "Horizontal (Left to right)",
+                label: "Horizontal (Left to right — ideal for APIs)",
               },
             ],
             onClick: ({ key }) => runAutoLayout(key as "TB" | "LR"),
           }}
         >
-          <Tooltip title="Auto-layout" mouseEnterDelay={0.45}>
+          <Tooltip title="Auto-layout tidy up" mouseEnterDelay={0.45}>
             <button
               type="button"
               className="tool icon-dropdown-btn"
@@ -1437,30 +1652,36 @@ export default function App() {
           </button>
         </Tooltip>
         <div className="grow" />
-        <Tool
-          title={`Find a shape (${findShortcut})`}
-          active={panel === "find"}
+        <button
+          type="button"
+          className={"find-tool" + (panel === "find" ? " active" : "")}
+          aria-label={`Find a block (${findShortcut})`}
           onClick={() => setPanel("find")}
         >
-          <Search size={16} />
-        </Tool>
+          <Search size={14} />
+          <span>Find block / API</span>
+          <kbd>{findShortcut}</kbd>
+        </button>
         <Tooltip
-          title={panel === "simulate" ? "Stop simulation" : "Simulate flow"}
+          title={panel === "simulate" ? "Stop simulation" : "Dry-run simulate flow"}
           mouseEnterDelay={0.45}
         >
           <button
             type="button"
             className={
-              "sim-btn" + (panel === "simulate" ? " active" : "")
+              "sim-btn sim-btn-wide" + (panel === "simulate" ? " active" : "")
             }
-            aria-label={panel === "simulate" ? "Stop simulation" : "Simulate flow"}
+            aria-label={
+              panel === "simulate" ? "Stop simulation" : "Simulate flow"
+            }
             onClick={() => toggle("simulate")}
           >
             {panel === "simulate" ? (
-              <StopIcon size={16} fill="currentColor" />
+              <StopIcon size={14} fill="currentColor" />
             ) : (
-              <Play size={16} fill="currentColor" />
+              <Play size={14} fill="currentColor" />
             )}
+            <span>{panel === "simulate" ? "Stop" : "Simulate"}</span>
           </button>
         </Tooltip>
         <i className="divider" />
@@ -1488,6 +1709,7 @@ export default function App() {
                 add(k, rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
             }}
             onMouseMove={(e) => {
+              pointerPos.current = { x: e.clientX, y: e.clientY };
               if (!dragging.current && Date.now() - moveAt.current > 85) {
                 const xy = rf.screenToFlowPosition({
                   x: e.clientX,
@@ -1525,7 +1747,17 @@ export default function App() {
               onNodesChange={changes}
               deleteKeyCode={null}
               connectionMode={ConnectionMode.Loose}
-              onConnect={(c) =>
+              onConnectStart={(_, params) => {
+                connectedOnDrop.current = false;
+                connectOrigin.current = params.nodeId
+                  ? {
+                      nodeId: params.nodeId,
+                      handleId: params.handleId ?? "bottom",
+                    }
+                  : null;
+              }}
+              onConnect={(c) => {
+                connectedOnDrop.current = true;
                 s.pageEdit((pg) =>
                   pg.edges.push(
                     edge(
@@ -1535,8 +1767,34 @@ export default function App() {
                       c.targetHandle ?? "top",
                     ),
                   ),
-                )
-              }
+                );
+              }}
+              onConnectEnd={(event) => {
+                const origin = connectOrigin.current;
+                connectOrigin.current = null;
+                if (connectedOnDrop.current || !origin || present) return;
+                const targetEl = event.target as HTMLElement | null;
+                if (
+                  targetEl?.closest(".react-flow__handle,.react-flow__node")
+                ) {
+                  return;
+                }
+                const pt =
+                  "changedTouches" in event
+                    ? event.changedTouches[0]
+                    : (event as MouseEvent);
+                if (!pt) return;
+                setQuickPicker({
+                  x: pt.clientX,
+                  y: pt.clientY,
+                  flowPos: rf.screenToFlowPosition({
+                    x: pt.clientX,
+                    y: pt.clientY,
+                  }),
+                  sourceNodeId: origin.nodeId,
+                  sourceHandleId: origin.handleId,
+                });
+              }}
               onEdgeClick={(_, e) => s.select([], e.id)}
               onEdgeDoubleClick={(ev, e) => {
                 if (present) return;
@@ -1546,6 +1804,7 @@ export default function App() {
               onPaneClick={() => {
                 s.select([]);
                 setEdgeEdit(null);
+                setQuickPicker(null);
               }}
               onNodeDragStart={(event, n) => {
                 const group = p.nodes.find((v) => v.id === n.id);
@@ -1560,10 +1819,10 @@ export default function App() {
                       ) &&
                       v.position.x >= x &&
                       v.position.y >= y &&
-                      v.position.x + (v.width ?? 172) <=
-                        x + (group.width ?? 320) &&
-                      v.position.y + (v.height ?? 54) <=
-                        y + (group.height ?? 160),
+                      v.position.x + (v.width ?? 176) <=
+                        x + (group.width ?? 340) &&
+                      v.position.y + (v.height ?? 56) <=
+                        y + (group.height ?? 200),
                   );
                   laneDrag.current = { group, members };
                 }
@@ -1676,30 +1935,49 @@ export default function App() {
 
             {p.nodes.length === 0 && (
               <section className="starter-card" aria-label="Start a flow">
-                <h2>Start your flow</h2>
-                <p>Choose a template or add shapes from the library.</p>
+                <div className="starter-badge">Automation & API Studio</div>
+                <h2>Design your process or integration</h2>
+                <p>
+                  Model PLC machine sequences, webhook pipelines, and external
+                  partner APIs.
+                </p>
                 <div className="starter-options">
-                  <button onClick={() => setPanel("templates")}>
-                    Templates
+                  <button type="button" onClick={() => startFlow("machine")}>
+                    <Cpu size={20} />
+                    <span>PLC / Machine</span>
                   </button>
-                  <button type="button" onClick={() => startFlow("linear")}>
-                    <ListTree size={21} />
-                    Linear process
+                  <button type="button" onClick={() => startFlow("api")}>
+                    <Globe size={20} />
+                    <span>API & Partner</span>
                   </button>
                   <button type="button" onClick={() => startFlow("decision")}>
-                    <GitBranch size={21} />
-                    Decision flow
+                    <GitBranch size={20} />
+                    <span>Decision Flow</span>
                   </button>
                 </div>
-                {!lib && (
+                <div className="starter-footer">
                   <button
                     type="button"
-                    className="browse-shapes"
-                    onClick={() => showLib(true)}
+                    className="starter-gallery-btn"
+                    onClick={() => setPanel("templates")}
                   >
-                    Open shape library
+                    <LayoutTemplate size={14} />
+                    Browse full template gallery
                   </button>
-                )}
+                  {!lib && (
+                    <button
+                      type="button"
+                      className="browse-shapes"
+                      onClick={() => showLib(true)}
+                    >
+                      Open component library
+                    </button>
+                  )}
+                </div>
+                <small className="starter-tip">
+                  Tip: Press <kbd>Tab</kbd> on canvas or drag from any node
+                  handle to quick-add blocks
+                </small>
               </section>
             )}
 
@@ -1783,11 +2061,22 @@ export default function App() {
                         ))}
                       </div>
                       <i className="divider" />
+                      {singleNode.data.shape !== "group" && (
+                        <Tool
+                          title="Simulate from this step"
+                          onClick={() => {
+                            setSimRequest((i) => i + 1);
+                            setPanel("simulate");
+                          }}
+                        >
+                          <Play size={14} />
+                        </Tool>
+                      )}
                       <Tool title="Duplicate (Ctrl D)" onClick={duplicate}>
                         <Copy size={14} />
                       </Tool>
                       <Tool
-                        title="Delete shape (Del)"
+                        title="Delete block (Del)"
                         danger
                         onClick={removeSelection}
                       >
@@ -1796,11 +2085,68 @@ export default function App() {
                     </>
                   ) : selectedEdge ? (
                     <>
+                      <div className="edge-sem-dots">
+                        {(Object.keys(EDGE_SEMANTICS) as EdgeSemantic[]).map(
+                          (sem) => {
+                            const active =
+                              ((selectedEdge.data as EdgeMeta | undefined)
+                                ?.semantic ?? "default") === sem;
+                            return (
+                              <Tooltip
+                                key={sem}
+                                title={EDGE_SEMANTICS[sem].label}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={EDGE_SEMANTICS[sem].label}
+                                  className={active ? "picked" : ""}
+                                  style={{
+                                    background: EDGE_SEMANTICS[sem].color,
+                                  }}
+                                  onClick={() =>
+                                    s.pageEdit((pg) => {
+                                      const target = pg.edges.find(
+                                        (ed) => ed.id === selectedEdge.id,
+                                      );
+                                      if (target) applyEdgeSemantic(target, sem);
+                                    })
+                                  }
+                                />
+                              </Tooltip>
+                            );
+                          },
+                        )}
+                      </div>
+                      <i className="divider" />
                       <Tool
-                        title="Edit branch label"
+                        title="Edit connection label"
                         onClick={() => openEdgeEditor(selectedEdge)}
                       >
                         <Tag size={14} />
+                      </Tool>
+                      <Tool
+                        title="Toggle two-way sync (↔)"
+                        active={
+                          !!(selectedEdge.data as EdgeMeta | undefined)
+                            ?.bidirectional
+                        }
+                        onClick={() =>
+                          s.pageEdit((pg) => {
+                            const target = pg.edges.find(
+                              (ed) => ed.id === selectedEdge.id,
+                            );
+                            if (target) {
+                              const cur = (target.data ?? {}) as EdgeMeta;
+                              applyEdgeSemantic(
+                                target,
+                                cur.semantic ?? "default",
+                                !cur.bidirectional,
+                              );
+                            }
+                          })
+                        }
+                      >
+                        <Repeat size={14} />
                       </Tool>
                       <Tool
                         title="Toggle animated flow"
@@ -1945,13 +2291,17 @@ export default function App() {
               ? `${s.selected.length} selected`
               : s.edgeId
                 ? "Connection selected"
-                : "Ready · Hold Space to pan"}
+                : "Ready · Press Tab to quick-add · Hold Space to pan"}
           </span>
         )}
         <i className="divider" />
         <span>
           <Layers3 size={12} />
           {p.layers.length} {p.layers.length === 1 ? "layer" : "layers"}
+        </span>
+        <i className="divider" />
+        <span>
+          {p.nodes.length} blocks · {p.edges.length} wires
         </span>
         <div className="grow" />
         <span>
@@ -1979,7 +2329,7 @@ export default function App() {
       {compact && (
         <Drawer
           open={!!mobilePane}
-          title={lib ? "Library" : "Inspector"}
+          title={lib ? "Component Library" : "Inspector"}
           placement={lib ? "left" : "right"}
           width="min(300px, 90vw)"
           rootClassName="mobile-pane"
@@ -2025,7 +2375,7 @@ export default function App() {
           <input
             className="edge-input"
             autoFocus
-            placeholder="Branch label (e.g. Yes, No)…"
+            placeholder="Label (e.g. 200 OK, Signal ON, Timeout)…"
             value={edgeEdit.draft}
             onChange={(ev) =>
               setEdgeEdit({ ...edgeEdit, draft: ev.target.value })
@@ -2041,39 +2391,25 @@ export default function App() {
             }}
           />
           <div className="edge-popover-chips">
-            {["Yes", "No"].map((lbl) => (
+            {POPOVER_EDGE_CHIPS.map(([lbl, sem]) => (
               <button
                 type="button"
                 key={lbl}
-                onClick={() => commitEdgeEdit(lbl)}
+                onClick={() => commitEdgeEdit(lbl, sem)}
               >
                 {lbl}
               </button>
             ))}
-            <button type="button" onClick={() => commitEdgeEdit("")}>
-              Clear
-            </button>
             <button
               type="button"
               className="apply"
               onClick={() => commitEdgeEdit(edgeEdit.draft)}
             >
-              Done
+              OK
             </button>
           </div>
         </div>
       )}
-
-      <input
-        ref={file}
-        hidden
-        type="file"
-        accept=".json,.mmd,.mermaid,.txt"
-        onChange={(e) => {
-          void importFile(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
     </Layout>
   );
 }

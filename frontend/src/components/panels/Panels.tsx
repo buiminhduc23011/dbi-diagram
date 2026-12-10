@@ -1,6 +1,15 @@
 import { useState, useEffect } from "react";
 import { http } from "../../api/session";
-import { App, Select, Drawer, Modal, Input, Button, Empty, Tooltip } from "antd";
+import {
+  App,
+  Select,
+  Drawer,
+  Modal,
+  Input,
+  Button,
+  Empty,
+  Tooltip,
+} from "antd";
 import {
   CheckCircle2,
   Play,
@@ -20,10 +29,11 @@ import {
   X,
   Crosshair,
   SlidersHorizontal,
+  Braces,
 } from "lucide-react";
 import { useReactFlow } from "@xyflow/react";
 import { useFlowStore, current } from "../../store/useFlowStore";
-import { blank, uid, names, type Doc } from "../../model";
+import { blank, uid, names, protocolTone, type Doc } from "../../model";
 import { issues } from "../../utils/flowValidator";
 import { toMermaid, fromMermaid } from "../../utils/mermaidConverter";
 import { api, read, list, destroy } from "../../api/diagramApi";
@@ -75,16 +85,25 @@ export function Panels({
     rf = useReactFlow(),
     { message, modal } = App.useApp();
 
-  const [projectId,setProjectId]=useState(s.doc.projectId);
-  const [projects,setProjects]=useState<{id:string;name:string}[]>([]);
-  useEffect(()=>{if(kind==="workspace")void http.get("/projects").then(r=>setProjects(r.data)).catch(()=>{});},[kind]);
-  useEffect(()=>{if(kind==="workspace")void list(projectId).then(setDocs)},[kind,projectId]);
+  const [projectId, setProjectId] = useState(s.doc.projectId);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (kind === "workspace")
+      void http
+        .get("/projects")
+        .then((r) => setProjects(r.data))
+        .catch(() => {});
+  }, [kind]);
+  useEffect(() => {
+    if (kind === "workspace") void list(projectId).then(setDocs);
+  }, [kind, projectId]);
   const [draft, setDraft] = useState(""),
     [copied, setCopied] = useState(false),
     [versions, setVersions] = useState<Version[]>([]),
     [docs, setDocs] = useState<{ id: string; title: string }[]>([]),
     [trace, setTrace] = useState<TraceStep[]>([]),
     [autoPlay, setAutoPlay] = useState(false),
+    [simSpeed, setSimSpeed] = useState<number>(680),
     [stopped, stop] = useState(false);
 
   const errors = issues(p),
@@ -101,8 +120,8 @@ export function Panels({
     }
     if (n) {
       rf.setCenter(
-        n.position.x + (n.width ?? 172) / 2,
-        n.position.y + (n.height ?? 54) / 2,
+        n.position.x + (n.width ?? 176) / 2,
+        n.position.y + (n.height ?? 56) / 2,
         { zoom: Math.max(rf.getZoom(), 0.95), duration: 250 },
       );
     }
@@ -120,8 +139,8 @@ export function Panels({
         y: n.position.y,
       });
       const bottomRight = rf.flowToScreenPosition({
-        x: n.position.x + (n.width ?? 172),
-        y: n.position.y + (n.height ?? 54),
+        x: n.position.x + (n.width ?? 176),
+        y: n.position.y + (n.height ?? 56),
       });
       const inside =
         topLeft.x >= rect.left + 44 &&
@@ -131,8 +150,8 @@ export function Panels({
       if (inside) return;
     }
     rf.setCenter(
-      n.position.x + (n.width ?? 172) / 2,
-      n.position.y + (n.height ?? 54) / 2,
+      n.position.x + (n.width ?? 176) / 2,
+      n.position.y + (n.height ?? 56) / 2,
       { zoom: Math.max(rf.getZoom(), 0.9), duration: 260 },
     );
   };
@@ -152,7 +171,7 @@ export function Panels({
     return (
       p.nodes.find(
         (n) =>
-          n.data.shape === "terminal" &&
+          (n.data.shape === "terminal" || n.data.shape === "event") &&
           !p.edges.some((e) => e.target === n.id),
       ) ??
       p.nodes.find(
@@ -172,7 +191,9 @@ export function Panels({
       ensureVisible(n.id);
     } else {
       setAutoPlay(false);
-      message.warning("Add a Start / End shape to simulate this flow.");
+      message.warning(
+        "Add a Start / End or Webhook / Event trigger block to simulate this flow.",
+      );
     }
   }
 
@@ -213,16 +234,16 @@ export function Panels({
 
   useEffect(() => {
     if (kind !== "simulate" || !autoPlay || stopped || !here) return;
-    if (next.length !== 1 || trace.length > 40) {
+    if (next.length !== 1 || trace.length > 50) {
       setAutoPlay(false);
       return;
     }
     const timer = setTimeout(() => {
       const e = next[0];
       pushStep(e.target, e.id, e.label ? String(e.label) : undefined);
-    }, 720);
+    }, simSpeed);
     return () => clearTimeout(timer);
-  }, [kind, autoPlay, stopped, here?.id, next.length, trace.length]);
+  }, [kind, autoPlay, stopped, here?.id, next.length, trace.length, simSpeed]);
 
   async function reload() {
     try {
@@ -263,13 +284,13 @@ export function Panels({
   const isFinished = !!here && !stopped && next.length === 0;
   const isDecision = !!here && !stopped && next.length > 1;
   const simStatus = !here
-    ? "No start node"
+    ? "No trigger"
     : stopped
-      ? "Stopped"
+      ? "Paused"
       : isFinished
         ? "Completed"
         : isDecision
-          ? "Choose branch"
+          ? "Awaiting branch"
           : autoPlay
             ? "Auto-running"
             : "Stepping";
@@ -290,7 +311,10 @@ export function Panels({
         <div className="panel-empty-box">
           <CheckCircle2 size={28} />
           <strong>Canvas is empty</strong>
-          <p>Add flowchart shapes onto the canvas to run structural checks.</p>
+          <p>
+            Add automation or API blocks onto the canvas to run structural &
+            payload checks.
+          </p>
         </div>
       );
     }
@@ -365,12 +389,12 @@ export function Panels({
         ) : (
           <div className="panel-result">
             <CheckCircle2 size={30} />
-            <h3>Flow validated</h3>
+            <h3>Flow & Payloads Validated</h3>
             <p>
-              All {p.nodes.length} {p.nodes.length === 1 ? "shape" : "shapes"}{" "}
+              All {p.nodes.length} {p.nodes.length === 1 ? "block" : "blocks"}{" "}
               and {p.edges.length}{" "}
               {p.edges.length === 1 ? "connection" : "connections"} passed
-              structural checks.
+              structural and JSON syntax checks.
             </p>
           </div>
         )}
@@ -380,40 +404,51 @@ export function Panels({
 
   const renderSimulateContent = () => {
     const HereIcon = here ? glyphs[here.data.shape] : Play;
+    const ownerMeta = here?.data.metadata.find(
+      (m) => m.key.trim().toLowerCase() === "owner" && m.value.trim(),
+    )?.value;
     return (
       <div className="docked-body">
         <div className="sim-toolbar">
           <Button
             size="small"
             type={autoPlay ? "primary" : "default"}
-            icon={autoPlay ? <Pause size={16} /> : <Play size={16} />}
+            icon={autoPlay ? <Pause size={15} /> : <Play size={15} />}
             disabled={!here || isFinished || isDecision}
             onClick={() => {
               if (stopped) stop(false);
               setAutoPlay((a) => !a);
             }}
           >
-            {autoPlay ? "Pause" : "Auto-step"}
+            {autoPlay ? "Pause" : "Auto-run"}
           </Button>
-          <Tooltip title="Step back one node">
+          <Tooltip title="Step back one block">
             <Button
               size="small"
-              icon={<StepBack size={16} />}
+              icon={<StepBack size={15} />}
               disabled={trace.length <= 1}
               onClick={stepBack}
-            >
-              Back
-            </Button>
+            />
           </Tooltip>
-          <Tooltip title="Restart from Start terminal">
+          <Tooltip title="Restart from trigger">
             <Button
               size="small"
-              icon={<RotateCcw size={16} />}
+              icon={<RotateCcw size={15} />}
               onClick={() => start(false, false)}
-            >
-              Restart
-            </Button>
+            />
           </Tooltip>
+          <Select
+            size="small"
+            aria-label="Simulation speed"
+            style={{ width: 74 }}
+            value={simSpeed}
+            onChange={setSimSpeed}
+            options={[
+              { value: 1150, label: "0.5×" },
+              { value: 680, label: "1.0×" },
+              { value: 340, label: "2.0×" },
+            ]}
+          />
         </div>
 
         <div className={"sim-stage tone-" + simStatusTone}>
@@ -434,22 +469,51 @@ export function Panels({
                 <HereIcon size={15} />
               </span>
             )}
-            <div>
-              <h3>{here?.data.label ?? "No start terminal"}</h3>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h3>{here?.data.label ?? "No trigger block"}</h3>
               <small>
                 {here
-                  ? names[here.data.shape]
-                  : "Add a Start / End shape to run"}
+                  ? [names[here.data.shape], ownerMeta, here.data.sla]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "Add a Start or Event block to run"}
               </small>
             </div>
           </div>
+
+          {here && (here.data.protocol || here.data.endpoint) && (
+            <div className="sim-tech-bar">
+              {here.data.protocol && (
+                <span
+                  className={
+                    "finder-proto proto-" + protocolTone(here.data.protocol)
+                  }
+                >
+                  {here.data.protocol}
+                </span>
+              )}
+              {here.data.endpoint && (
+                <code className="sim-endpoint">{here.data.endpoint}</code>
+              )}
+            </div>
+          )}
+
+          {here?.data.payload?.trim() && (
+            <div className="sim-payload-box">
+              <div className="sim-payload-head">
+                <Braces size={11} />
+                <span>Payload / Signal Inspector</span>
+              </div>
+              <pre>{here.data.payload.trim()}</pre>
+            </div>
+          )}
 
           {here && !stopped && next.length > 0 && (
             <div className="sim-branches">
               <span className="sim-prompt">
                 {next.length > 1
-                  ? "Select an outgoing branch:"
-                  : "Continue execution:"}
+                  ? "Select response / signal branch:"
+                  : "Dispatch next step:"}
               </span>
               {next.map((e) => {
                 const target = p.nodes.find((n) => n.id === e.target);
@@ -481,12 +545,12 @@ export function Panels({
 
           {isFinished && (
             <p className="sim-complete-msg">
-              <CheckCircle2 size={14} /> End of flow reached cleanly.
+              <CheckCircle2 size={14} /> Process sequence completed cleanly.
             </p>
           )}
           {stopped && (
             <p className="sim-stopped-msg">
-              Simulation paused. Click Restart or choose any step below to
+              Simulation paused. Click Restart or choose any trace step below to
               resume.
             </p>
           )}
@@ -499,7 +563,7 @@ export function Panels({
             className="sim-from-sel"
             onClick={() => start(true, false)}
           >
-            Run from selected shape
+            Simulate from selected block
           </Button>
         )}
 
@@ -522,7 +586,10 @@ export function Panels({
                 >
                   <span className="trace-index">{i + 1}</span>
                   <span className="trace-name">
-                    {nodeObj?.data.label ?? "Deleted shape"}
+                    {nodeObj?.data.protocol
+                      ? `[${nodeObj.data.protocol}] `
+                      : ""}
+                    {nodeObj?.data.label ?? "Deleted block"}
                   </span>
                   {item.branchLabel && (
                     <span className="trace-branch">{item.branchLabel}</span>
@@ -578,7 +645,7 @@ export function Panels({
 
   const dockedTitles: Record<string, string> = {
     validate: "Flow validation",
-    simulate: "Flow simulation",
+    simulate: "Dry-run simulation",
     mermaid: "Mermaid code",
   };
 
@@ -597,7 +664,7 @@ export function Panels({
           mask={false}
           title={dockedTitles[kind]}
           placement="right"
-          width="min(320px, 88vw)"
+          width="min(330px, 90vw)"
           rootClassName="non-modal-drawer"
           onClose={close}
         >
@@ -629,27 +696,31 @@ export function Panels({
     const mod = isMac ? "⌘" : "Ctrl";
     const groups: [string, [string, string][]][] = [
       [
+        "Fast Flow Building",
+        [
+          ["Quick-insert block at cursor", "Tab or /"],
+          ["Spawn & connect new block", "Drag wire to empty space"],
+          ["Find block, API endpoint or PLC tag", `${mod} K`],
+          ["Edit block or wire label inline", "Double-click"],
+        ],
+      ],
+      [
         "Navigation & Tools",
         [
           ["Select tool", "V"],
           ["Pan tool", "H"],
           ["Temporary pan (hold)", "Space + Drag"],
-          ["Find a shape across pages", `${mod} K`],
           ["Reset zoom to 100%", "Click zoom %"],
         ],
       ],
       [
         "Editing",
         [
-          ["Edit label inline", "Double-click"],
           ["Select all", `${mod} A`],
-          ["Copy selection", `${mod} C`],
-          ["Cut selection", `${mod} X`],
-          ["Paste across pages", `${mod} V`],
+          ["Copy / Cut / Paste", `${mod} C / X / V`],
           ["Duplicate selection", `${mod} D`],
           ["Delete selection", "Delete / Backspace"],
-          ["Undo", `${mod} Z`],
-          ["Redo", `${mod} Y`],
+          ["Undo / Redo", `${mod} Z / Y`],
           ["Save now", `${mod} S`],
         ],
       ],
@@ -657,9 +728,9 @@ export function Panels({
     return (
       <Modal
         open
-        title="Keyboard shortcuts & interactions"
+        title="Keyboard shortcuts & pro workflows"
         footer={null}
-        width={440}
+        width={460}
         onCancel={close}
       >
         <div className="shortcuts-grid">
@@ -700,7 +771,7 @@ export function Panels({
           <div className="panel-actions">
             <Input
               maxLength={300}
-              placeholder="e.g. Added inventory check branch"
+              placeholder="e.g. Added PLC fault retry & webhook callback"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onPressEnter={async () => {
@@ -772,16 +843,28 @@ export function Panels({
       )}
       {kind === "workspace" && (
         <>
-          <Select aria-label="Dự án" style={{width:"100%"}} value={projectId} onChange={setProjectId} options={projects.map(p=>({value:p.id,label:p.name}))}/><label className="drawer-field-label">Tạo sơ đồ mới</label>
+          <Select
+            aria-label="Dự án"
+            style={{ width: "100%", marginBottom: 12 }}
+            value={projectId}
+            onChange={setProjectId}
+            options={projects.map((p) => ({ value: p.id, label: p.name }))}
+          />
+          <label className="drawer-field-label">Tạo sơ đồ mới</label>
           <div className="panel-actions">
             <Input
               maxLength={200}
-              placeholder="Workspace name…"
+              placeholder="Tên sơ đồ…"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onPressEnter={() => {
                 if (!draft.trim()) return;
-                openDoc({ projectId, id: uid(), title: draft.trim(), pages: [blank()] });
+                openDoc({
+                  projectId,
+                  id: uid(),
+                  title: draft.trim(),
+                  pages: [blank()],
+                });
                 close();
               }}
             />
@@ -790,7 +873,12 @@ export function Panels({
               icon={<Plus size={14} />}
               disabled={!draft.trim()}
               onClick={() => {
-                openDoc({ projectId, id: uid(), title: draft.trim(), pages: [blank()] });
+                openDoc({
+                  projectId,
+                  id: uid(),
+                  title: draft.trim(),
+                  pages: [blank()],
+                });
                 close();
               }}
             >
@@ -798,7 +886,7 @@ export function Panels({
             </Button>
           </div>
           <div className="section-kicker" style={{ marginTop: 18 }}>
-            <span>Saved workspaces</span>
+            <span>Saved diagrams</span>
             <span>{docs.length}</span>
           </div>
           {docs.length ? (
@@ -809,14 +897,16 @@ export function Panels({
                   className={"doc-item" + (isCurrent ? " is-current" : "")}
                   key={d.id}
                 >
-                  <FolderOpen size={16} />
-                  <button
+                  <Button
+                    type="text"
                     className="doc-open-btn"
+                    icon={<FolderOpen size={15} />}
                     onClick={async () => {
                       if (isCurrent) {
                         close();
                         return;
                       }
+                      if (!(await save())) return;
                       try {
                         openDoc(await read(d.id));
                         close();
@@ -826,46 +916,49 @@ export function Panels({
                     }}
                   >
                     <span>{d.title}</span>
-                    {isCurrent && <em className="current-pill">Current</em>}
-                  </button>
-                  <button
-                    className="doc-del-btn"
-                    title="Delete workspace"
-                    onClick={() =>
-                      modal.confirm({
-                        title: "Delete " + d.title + "?",
-                        content:
-                          "This action permanently deletes the workspace.",
-                        okText: "Delete",
-                        okButtonProps: { danger: true },
-                        onOk: async () => {
-                          await destroy(d.id);
-                          const remaining = await list(projectId);
-                          if (s.doc.id === d.id)
-                            openDoc(
-                              remaining[0]
-                                ? await read(remaining[0].id)
-                                : {
-                                    projectId,
-                                    id: uid(),
-                                    title: "Untitled workspace",
-                                    pages: [blank()],
-                                  },
-                            );
-                          setDocs(remaining);
-                        },
-                      })
-                    }
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                    {isCurrent && <em className="current-pill">Open</em>}
+                  </Button>
+                  {docs.length > 1 && (
+                    <button
+                      type="button"
+                      className="doc-del-btn"
+                      aria-label={"Delete " + d.title}
+                      title="Delete diagram"
+                      onClick={() =>
+                        modal.confirm({
+                          title: `Delete "${d.title}"?`,
+                          content:
+                            "This diagram and its version snapshots will be permanently deleted.",
+                          okText: "Delete",
+                          okButtonProps: { danger: true },
+                          onOk: async () => {
+                            try {
+                              await destroy(d.id);
+                              const nextDocs = docs.filter(
+                                (x) => x.id !== d.id,
+                              );
+                              setDocs(nextDocs);
+                              if (isCurrent && nextDocs[0]) {
+                                openDoc(await read(nextDocs[0].id));
+                              }
+                              message.success("Diagram deleted");
+                            } catch {
+                              message.error("Could not delete diagram.");
+                            }
+                          },
+                        })
+                      }
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               );
             })
           ) : (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="No server workspaces found"
+              description="No diagrams in this project"
             />
           )}
         </>

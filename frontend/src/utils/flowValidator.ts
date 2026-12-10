@@ -13,36 +13,58 @@ export function issues(p: Page): ValidationIssue[] {
   if (!flowNodes.length) return [];
 
   const out: ValidationIssue[] = [];
-  const terminals = flowNodes.filter((n) => n.data.shape === "terminal");
+  const entryCandidates = flowNodes.filter((n) =>
+    ["terminal", "event", "machine", "api"].includes(n.data.shape),
+  );
+  const exitCandidates = flowNodes.filter((n) =>
+    ["terminal", "database", "queue", "external", "api"].includes(n.data.shape),
+  );
 
-  if (!terminals.some((n) => !p.edges.some((e) => e.target === n.id))) {
+  if (!entryCandidates.some((n) => !p.edges.some((e) => e.target === n.id))) {
     out.push({
       severity: "error",
-      title: "Missing start terminal",
-      text: "Add a Start / End shape without incoming connections to begin the flow.",
+      title: "Missing start or event trigger",
+      text: "Add a Start / End or Webhook / Event block without incoming wires to trigger the flow.",
     });
   }
-  if (!terminals.some((n) => !p.edges.some((e) => e.source === n.id))) {
+  if (!exitCandidates.some((n) => !p.edges.some((e) => e.source === n.id))) {
     out.push({
       severity: "warning",
-      title: "Missing end terminal",
-      text: "Add a Start / End shape without outgoing connections to complete the flow.",
+      title: "Missing end / sink state",
+      text: "Terminate the flow with an End block, Database, Queue, or Partner System.",
     });
   }
 
   for (const n of flowNodes) {
     const outgoing = p.edges.filter((e) => e.source === n.id);
     const incoming = p.edges.filter((e) => e.target === n.id);
-    const label = n.data.label.trim() || "Untitled shape";
+    const label = n.data.label.trim() || "Untitled block";
 
     if (!outgoing.length && !incoming.length) {
       out.push({
         id: n.id,
         severity: "warning",
         title: label,
-        text: "Shape is disconnected from the rest of the flow.",
+        text: "Block is isolated with no incoming or outgoing connections.",
       });
       continue;
+    }
+
+    const rawPayload = n.data.payload?.trim();
+    if (
+      rawPayload &&
+      (rawPayload.startsWith("{") || rawPayload.startsWith("["))
+    ) {
+      try {
+        JSON.parse(rawPayload);
+      } catch {
+        out.push({
+          id: n.id,
+          severity: "warning",
+          title: label,
+          text: "Payload JSON syntax is malformed. Check quotes, commas, or brackets in Inspector.",
+        });
+      }
     }
 
     if (n.data.shape === "decision") {
@@ -51,7 +73,7 @@ export function issues(p: Page): ValidationIssue[] {
           id: n.id,
           severity: "error",
           title: label,
-          text: "Decision requires at least 2 outgoing branches (e.g. Yes and No).",
+          text: "Condition requires at least 2 outgoing branches (e.g. Yes / No or 200 OK / Error).",
         });
       }
       for (const e of outgoing) {
@@ -68,7 +90,9 @@ export function issues(p: Page): ValidationIssue[] {
         }
       }
     } else if (
-      n.data.shape !== "terminal" &&
+      !["terminal", "database", "queue", "external", "api"].includes(
+        n.data.shape,
+      ) &&
       incoming.length > 0 &&
       outgoing.length === 0
     ) {
@@ -76,7 +100,7 @@ export function issues(p: Page): ValidationIssue[] {
         id: n.id,
         severity: "warning",
         title: label,
-        text: "Step ends abruptly without reaching an End terminal.",
+        text: "Step ends abruptly without reaching an End terminal or target sink.",
       });
     }
   }
