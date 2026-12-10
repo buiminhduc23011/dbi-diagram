@@ -287,6 +287,9 @@ export default function App() {
   const guideSnap = useRef<{ dx?: number; dy?: number }>({});
   const guideHold = useRef<{ x?: number; y?: number }>({});
   const dragLead = useRef<string | null>(null);
+  const measuredRef = useRef<Record<string, { width: number; height: number }>>(
+    {},
+  );
   const nodeCache = useRef<Map<string, FNode>>(new Map());
   const darkDataCache = useRef(new WeakMap<object, FNode["data"]>());
 
@@ -876,6 +879,9 @@ export default function App() {
         }
         return {
           ...n,
+          ...(measuredRef.current[n.id]
+            ? { measured: measuredRef.current[n.id] }
+            : {}),
           data,
           position: drag[n.id] ?? n.position,
           width: sizing[n.id]?.width ?? n.width,
@@ -910,6 +916,8 @@ export default function App() {
           old.zIndex === n.zIndex &&
           old.className === n.className &&
           old.data === n.data &&
+          old.measured?.width === n.measured?.width &&
+          old.measured?.height === n.measured?.height &&
           old.type === n.type;
         const value = (same ? old : n) as FNode;
         next.set(value.id, value);
@@ -1098,6 +1106,14 @@ export default function App() {
       for (const c of ds) {
         if (c.type !== "dimensions" || !c.dimensions) continue;
         const dim = { width: c.dimensions.width, height: c.dimensions.height };
+        // Remember measurements so every later node object we pass down keeps
+        // `measured`. Without it React Flow drops the node's handle bounds on
+        // each move and every edge attached to the moving node disappears.
+        const seen = measuredRef.current[c.id];
+        measuredRef.current[c.id] =
+          seen && seen.width === dim.width && seen.height === dim.height
+            ? seen
+            : dim;
         if (c.resizing) live[c.id] = dim;
         if (c.resizing === false) {
           if (!(c.id in live)) live[c.id] = dim;
