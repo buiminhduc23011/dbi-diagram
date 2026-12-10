@@ -2,10 +2,19 @@ using FlowStudio.Api.Data;
 using FlowStudio.Api.DTOs;
 using FlowStudio.Api.Endpoints;
 using FlowStudio.Api.Hubs;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using FlowStudio.Api.Services;
 using FlowStudio.Api.Mcp;
 var builder = WebApplication.CreateBuilder(args);
+// Kestrel chi nghe localhost sau Caddy reverse proxy, tin header X-Forwarded-*
+// de nhan dung scheme/host goc (can thiet cho redirect_uri Google OAuth).
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+});
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("FlowStudio") ?? "Data Source=flow-studio.db"));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(builder.Configuration["Auth:FrontendBaseUrl"]?.TrimEnd('/') ?? "http://localhost:5173").AllowAnyMethod().AllowAnyHeader().AllowCredentials()));
 builder.AddWorkspaceAuth();
@@ -19,6 +28,7 @@ var mcpEnabled = builder.Configuration.GetValue("Mcp:Enabled", true);
 if (mcpEnabled)
     builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<DiagramTools>();
 var app = builder.Build();
+app.UseForwardedHeaders();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
