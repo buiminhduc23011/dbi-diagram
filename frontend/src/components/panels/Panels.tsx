@@ -707,9 +707,9 @@ export function Panels({
       [
         "Navigation & Tools",
         [
-          ["Select tool", "V"],
-          ["Pan tool", "H"],
           ["Temporary pan (hold)", "Space + Drag"],
+          ["Pan canvas", "Middle-mouse drag"],
+          ["Pan / zoom canvas", "Scroll / Pinch"],
           ["Reset zoom to 100%", "Click zoom %"],
         ],
       ],

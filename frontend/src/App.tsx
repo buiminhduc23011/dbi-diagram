@@ -16,6 +16,7 @@ import {
   BackgroundVariant,
   MiniMap,
   ConnectionMode,
+  ConnectionLineType,
   SelectionMode,
   ViewportPortal,
   MarkerType,
@@ -47,7 +48,6 @@ import {
   Undo2,
   Redo2,
   MousePointer2,
-  Hand,
   Network,
   ArrowDown,
   ArrowRight,
@@ -237,7 +237,6 @@ export default function App() {
     [desktopLib, setDesktopLib] = useState(true),
     [desktopInspector, setDesktopInspector] = useState(true),
     [mobilePane, setMobilePane] = useState(""),
-    [hand, setHand] = useState(false),
     [spacePan, setSpacePan] = useState(false),
     [sim, setSim] = useState<SimState>({
       activeNode: "",
@@ -252,6 +251,9 @@ export default function App() {
       map: true,
     }),
     [drag, setDrag] = useState<Record<string, XYPosition>>({}),
+    [sizing, setSizing] = useState<
+      Record<string, { width: number; height: number }>
+    >({}),
     [guide, setGuide] = useState<{ x?: number; y?: number }>({}),
     [edgeEdit, setEdgeEdit] = useState<{
       id: string;
@@ -273,6 +275,8 @@ export default function App() {
   } | null>(null);
   const connectedOnDrop = useRef(false);
   const pointerPos = useRef<{ x: number; y: number }>({ x: 480, y: 300 });
+  const dragRef = useRef<Record<string, XYPosition>>({});
+  const guideSnap = useRef<{ dx?: number; dy?: number }>({});
 
   const { dark, toggle: toggleTheme } = useTheme();
   const [present, setPresent] = useState(false);
@@ -339,7 +343,7 @@ export default function App() {
 
   const lib = compact ? mobilePane === "library" : desktopLib;
   const inspect = compact ? mobilePane === "inspector" : desktopInspector;
-  const panning = hand || spacePan;
+  const panning = spacePan;
   const pageIssues = useMemo(() => issues(p), [p]);
   const issueNodeIds = useMemo(
     () => new Set(pageIssues.map((i) => i.id).filter(Boolean)),
@@ -767,8 +771,6 @@ export default function App() {
       } else if (k === "delete" || k === "backspace") {
         e.preventDefault();
         removeSelection();
-      } else if (k === "h" || k === "v") {
-        setHand(k === "h");
       } else if (k === "escape") {
         if (edgeEdit) setEdgeEdit(null);
         else if (s.selected.length || s.edgeId) s.select([]);
@@ -856,6 +858,8 @@ export default function App() {
               ? { ...n.data, fill: darkFills[n.data.shape] }
               : n.data,
           position: drag[n.id] ?? n.position,
+          width: sizing[n.id]?.width ?? n.width,
+          height: sizing[n.id]?.height ?? n.height,
           selected: s.selected.includes(n.id),
           hidden: layer?.visible === false,
           draggable: !present && !layer?.locked,
@@ -875,6 +879,7 @@ export default function App() {
       p,
       visiblePage,
       drag,
+      sizing,
       s.selected,
       sim.activeNode,
       visitedNodeSet,
@@ -962,10 +967,53 @@ export default function App() {
       const groupId = laneDrag.current?.group.id;
       if (groupId && positions[groupId])
         Object.assign(positions, lanePositions(positions[groupId]));
+      dragRef.current = { ...dragRef.current, ...positions };
       setDrag((old) => ({ ...old, ...positions }));
       if (Date.now() - moveAt.current > 65) {
         connected("Delta", p.id, { positions });
         moveAt.current = Date.now();
+      }
+    }
+    // Live resize: apply dimensions while dragging so the shape grows/shrinks
+    // with the pointer instead of jumping only on release.
+    const ds = cs.filter((c) => c.type === "dimensions" && c.dimensions);
+    if (ds.length) {
+      const live: Record<string, { width: number; height: number }> = {};
+      const finished: { id: string; width: number; height: number }[] = [];
+      for (const c of ds) {
+        if (c.type !== "dimensions" || !c.dimensions) continue;
+        const dim = { width: c.dimensions.width, height: c.dimensions.height };
+        if (c.resizing) live[c.id] = dim;
+        if (c.resizing === false) {
+          if (!(c.id in live)) live[c.id] = dim;
+          finished.push({ id: c.id, ...dim });
+        }
+      }
+      if (Object.keys(live).length)
+        setSizing((old) => ({ ...old, ...live }));
+      if (finished.length) {
+        s.pageEdit((pg) => {
+          for (const f of finished) {
+            const target = pg.nodes.find((n) => n.id === f.id);
+            if (!target) continue;
+            target.width = Math.round(f.width);
+            target.height = Math.round(f.height);
+            const pos = dragRef.current[f.id];
+            if (pos)
+              target.position = { x: Math.round(pos.x), y: Math.round(pos.y) };
+          }
+        });
+        for (const f of finished) delete dragRef.current[f.id];
+        setDrag((old) => {
+          const next = { ...old };
+          for (const f of finished) delete next[f.id];
+          return next;
+        });
+        setSizing((old) => {
+          const next = { ...old };
+          for (const f of finished) delete next[f.id];
+          return next;
+        });
       }
     }
   }
@@ -1553,23 +1601,6 @@ export default function App() {
       </Layout.Header>
 
       <div className="command-bar">
-        <div className="tool-pair">
-          <Tool
-            title="Select (V)"
-            active={!panning}
-            onClick={() => setHand(false)}
-          >
-            <MousePointer2 size={16} />
-          </Tool>
-          <Tool
-            title="Pan (H or hold Space)"
-            active={panning}
-            onClick={() => setHand(true)}
-          >
-            <Hand size={16} />
-          </Tool>
-        </div>
-        <i className="divider" />
         <Tool
           title="Quick insert block (Tab or /)"
           onClick={openCanvasQuickInsert}
@@ -1807,6 +1838,7 @@ export default function App() {
                 setQuickPicker(null);
               }}
               onNodeDragStart={(event, n) => {
+                guideSnap.current = {};
                 const group = p.nodes.find((v) => v.id === n.id);
                 laneDrag.current = null;
                 if (group?.data.shape === "group" && !event.altKey) {
@@ -1829,33 +1861,90 @@ export default function App() {
                 dragging.current = true;
               }}
               onNodeDrag={(_, n) => {
-                const x = p.nodes.find(
-                    (o) =>
-                      o.id !== n.id &&
-                      Math.abs(o.position.x - n.position.x) < 6,
-                  )?.position.x,
-                  y = p.nodes.find(
-                    (o) =>
-                      o.id !== n.id &&
-                      Math.abs(o.position.y - n.position.y) < 6,
-                  )?.position.y;
-                setGuide(laneDrag.current ? {} : { x, y });
+                if (laneDrag.current) {
+                  guideSnap.current = {};
+                  setGuide((old) =>
+                    old.x === undefined && old.y === undefined ? old : {},
+                  );
+                  return;
+                }
+                // Magnetic alignment: compare left/center/right (and top/middle/
+                // bottom) anchors against every other node, tolerating a few
+                // pixels of screen distance at the current zoom.
+                const zoom = rf.getZoom() || 1;
+                const tol = Math.max(5, 8 / zoom);
+                const w = n.width ?? n.measured?.width ?? 176;
+                const h = n.height ?? n.measured?.height ?? 56;
+                const xAnchors = (x: number, width: number) => [
+                  x,
+                  x + width / 2,
+                  x + width,
+                ];
+                const yAnchors = (y: number, height: number) => [
+                  y,
+                  y + height / 2,
+                  y + height,
+                ];
+                let bx: { line: number; delta: number } | undefined;
+                let by: { line: number; delta: number } | undefined;
+                for (const o of p.nodes) {
+                  if (o.id === n.id || hiddenIds.has(o.id)) continue;
+                  const ow = o.width ?? 176,
+                    oh = o.height ?? 56;
+                  for (const line of xAnchors(o.position.x, ow))
+                    for (const a of xAnchors(n.position.x, w)) {
+                      const delta = line - a;
+                      if (
+                        Math.abs(delta) <= tol &&
+                        (!bx || Math.abs(delta) < Math.abs(bx.delta))
+                      )
+                        bx = { line, delta };
+                    }
+                  for (const line of yAnchors(o.position.y, oh))
+                    for (const a of yAnchors(n.position.y, h)) {
+                      const delta = line - a;
+                      if (
+                        Math.abs(delta) <= tol &&
+                        (!by || Math.abs(delta) < Math.abs(by.delta))
+                      )
+                        by = { line, delta };
+                    }
+                }
+                guideSnap.current = { dx: bx?.delta, dy: by?.delta };
+                setGuide((old) =>
+                  old.x === bx?.line && old.y === by?.line
+                    ? old
+                    : { x: bx?.line, y: by?.line },
+                );
               }}
               onNodeDragStop={(_, n, dragged) => {
+                const grid = settings.grid;
+                const snap = (v: number) =>
+                  settings.snap ? Math.round(v / grid) * grid : Math.round(v);
+                const { dx, dy } = guideSnap.current;
+                const lead = dragged.find((d) => d.id === n.id) ?? dragged[0];
+                const targetX = lead
+                  ? dx !== undefined
+                    ? Math.round(lead.position.x + dx)
+                    : snap(lead.position.x)
+                  : 0;
+                const targetY = lead
+                  ? dy !== undefined
+                    ? Math.round(lead.position.y + dy)
+                    : snap(lead.position.y)
+                  : 0;
+                const offX = lead ? targetX - lead.position.x : 0;
+                const offY = lead ? targetY - lead.position.y : 0;
                 s.pageEdit((pg) => {
                   for (const d of dragged) {
                     const target = pg.nodes.find((o) => o.id === d.id);
-                    if (target)
-                      target.position = {
-                        ...d.position,
-                        ...(d.id === n.id
-                          ? Object.fromEntries(
-                              Object.entries(guide).filter(
-                                ([, v]) => v !== undefined,
-                              ),
-                            )
-                          : {}),
-                      };
+                    if (!target) continue;
+                    // Move the whole selection by the lead node's snapped
+                    // delta so relative spacing stays intact.
+                    target.position = {
+                      x: Math.round(d.position.x + offX),
+                      y: Math.round(d.position.y + offY),
+                    };
                   }
                   const group = pg.nodes.find(
                     (v) => v.id === laneDrag.current?.group.id,
@@ -1868,6 +1957,8 @@ export default function App() {
                   }
                 });
                 laneDrag.current = null;
+                guideSnap.current = {};
+                dragRef.current = {};
                 setDrag({});
                 setGuide({});
                 dragging.current = false;
@@ -1884,8 +1975,12 @@ export default function App() {
               nodesDraggable={!panning}
               selectionOnDrag={!present && !panning}
               selectionMode={SelectionMode.Partial}
-              snapToGrid={settings.snap}
-              snapGrid={[settings.grid, settings.grid]}
+              connectionLineType={ConnectionLineType.SmoothStep}
+              connectionLineStyle={{ stroke: "#2563eb", strokeWidth: 2 }}
+              connectionRadius={30}
+              isValidConnection={(c) => c.source !== c.target}
+              autoPanOnConnect
+              autoPanOnNodeDrag
               minZoom={0.15}
               maxZoom={3}
               proOptions={{ hideAttribution: true }}

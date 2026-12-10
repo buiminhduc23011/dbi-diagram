@@ -229,18 +229,6 @@ export default memo(function CustomShapeNode({
         minHeight={minHeight}
         lineClassName="node-resize-line"
         handleClassName="node-resize-handle"
-        onResizeEnd={(_, r) =>
-          edit((p) => {
-            const target = p.nodes.find((n) => n.id === id);
-            if (target) {
-              Object.assign(target, {
-                width: Math.round(r.width),
-                height: Math.round(r.height),
-                position: { x: Math.round(r.x), y: Math.round(r.y) },
-              });
-            }
-          })
-        }
       />
 
       {data.shape === "group" ? (
