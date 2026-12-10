@@ -88,8 +88,25 @@ class Server:
                          {'Accept': 'application/json, text/event-stream',
                           'MCP-Protocol-Version': '2025-11-25', **(headers or {})})
 
-    def tool(self, name, **arguments):
-        status, result = self.rpc('tools/call', {'name': name, 'arguments': arguments})
+    def raw(self, path, body=None, headers=None, method=None):
+        """Request without the login cookie or the X-Requested-With header."""
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(self.url + path, data=data, method=method,
+                                         headers={'Content-Type': 'application/json', **(headers or {})})
+        try:
+            response = urllib.request.urlopen(request, timeout=10)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            text = response.read().decode()
+            try:
+                result = json.loads(text)
+            except ValueError:
+                result = text
+            return response.status, result
+
+    def tool(self, tool_name, headers=None, **arguments):
+        status, result = self.rpc('tools/call', {'name': tool_name, 'arguments': arguments}, headers=headers)
         assert status == 200, (status, result)
         assert 'error' not in result, result
         return result['result']
@@ -119,8 +136,35 @@ class McpIntegration(unittest.TestCase):
         self.assertIn('tools', result['result']['capabilities'])
         _, listed = self.server.rpc('tools/list')
         tools = {t['name']: t for t in listed['result']['tools']}
-        self.assertEqual(set(tools), {'list_diagrams', 'get_diagram', 'create_diagram', 'update_diagram', 'create_snapshot'})
+        self.assertEqual(set(tools), {'list_projects', 'create_project', 'update_project', 'move_diagram',
+                                      'list_diagrams', 'get_diagram', 'create_diagram', 'update_diagram',
+                                      'create_snapshot'})
         self.assertIn('expectedUpdatedAt', tools['update_diagram']['inputSchema']['required'])
+        self.assertIn('projectId', tools['update_diagram']['inputSchema']['properties'])
+        self.assertIn('projectId', tools['create_diagram']['inputSchema']['properties'])
+
+    def test_project_tools_and_move(self):
+        doc = self.create()
+        project = content(self.server.tool('create_project', name='AGV ↔ Slitter', color='#2563EB'))
+        self.assertEqual(project['name'], 'AGV ↔ Slitter')
+        self.assertEqual(project['url'], 'https://flow.example/projects/' + project['id'])
+        listed = content(self.server.tool('list_projects'))
+        self.assertTrue(any(p['id'] == project['id'] and p['diagramCount'] == 0 for p in listed))
+        moved = content(self.server.tool('move_diagram', id=doc['id'], projectId=project['id']))
+        self.assertEqual(moved['projectId'], project['id'])
+        self.assertEqual(content(self.server.tool('get_diagram', id=doc['id']))['projectId'], project['id'])
+        self.assertEqual(content(self.server.tool('list_projects'))[0]['diagramCount'], 1)
+        other = content(self.server.tool('create_project', name='Second'))
+        updated = content(self.server.tool('update_diagram', id=doc['id'], title='Moved', pages=doc['pages'],
+                                           expectedUpdatedAt=content(self.server.tool('get_diagram', id=doc['id']))['updatedAt'],
+                                           projectId=other['id']))
+        self.assertEqual(updated['projectId'], other['id'])
+        archived = content(self.server.tool('update_project', id=project['id'], name=project['name'],
+                                            description=project.get('description'), color=project.get('color'), isArchived=True))
+        self.assertTrue(archived['isArchived'])
+        self.assertFalse(any(p['id'] == project['id'] for p in content(self.server.tool('list_projects'))))
+        self.assertTrue(self.server.tool('move_diagram', id=doc['id'],
+                                         projectId='00000000-0000-0000-0000-000000000001')['isError'])
 
     def test_create_read_update_snapshot_and_conflict(self):
         doc = self.create()

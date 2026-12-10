@@ -31,7 +31,9 @@ Use **Find a shape** (`Ctrl K` or `⌘ K`) to search visible shapes across all p
 ## Agent access through MCP
 
 Agents can connect to the Streamable HTTP endpoint at `http://localhost:5080/mcp`
-to list, read, create, update, and snapshot diagrams. Diagram links now open a
+to manage projects, list, read, create, update, move, and snapshot diagrams.
+The same personal token also authenticates the REST API, so an agent can use
+project and diagram endpoints without a browser session. Diagram links open a
 specific workspace with `/?diagram=<id>`. See [MCP setup and tool examples](docs/mcp.md)
 for client configuration, document format, access controls, and integration tests.
 

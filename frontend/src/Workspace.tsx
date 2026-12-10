@@ -100,7 +100,7 @@ export function Account() {
               label: user.email || user.username,
             },
             { key: "projects", label: "Dự án" },
-            { key: "tokens", label: "Token MCP cá nhân" },
+            { key: "tokens", label: "Token cá nhân (MCP + API)" },
             { key: "theme", label: "Đổi giao diện sáng / tối" },
             { key: "logout", label: "Đăng xuất" },
           ],
@@ -123,7 +123,7 @@ export function Account() {
         </Button>
       </Dropdown>
       <Modal
-        title="Token MCP cá nhân"
+        title="Token cá nhân (MCP + API)"
         open={settings}
         footer={null}
         onCancel={() => {
@@ -131,6 +131,10 @@ export function Account() {
           setSecret("");
         }}
       >
+        <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+          Token hoạt động cho cả MCP và REST API, với đầy đủ quyền của tài
+          khoản đang đăng nhập (dự án, sơ đồ, phiên bản…).
+        </Typography.Paragraph>
         {tokens.map((t) => (
           <div className="token-row" key={t.id}>
             <span>{t.name}</span>

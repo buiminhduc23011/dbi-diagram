@@ -75,9 +75,25 @@ class WorkspaceTests(unittest.TestCase):
         token=s.http('/api/auth/tokens',{'name':'Test'})[1]['token']
         headers={'Authorization':'Bearer '+token}
         self.assertEqual(s.rpc('tools/list',headers=headers)[0],200)
+        # The same personal token authenticates the REST API, without a cookie
+        # or the browser CSRF header.
+        self.assertEqual(s.raw('/api/projects')[0],401)
+        self.assertEqual(s.raw('/api/projects',{'name':'No csrf'},method='POST')[0],403)
+        self.assertEqual(s.raw('/api/auth/logout',{},headers=headers,method='POST')[0],204)
+        self.assertEqual(s.raw('/api/projects',headers=headers)[0],200)
+        status,project=s.raw('/api/projects',{'name':'AGV ↔ Slitter','color':'#2563EB'},headers=headers)
+        self.assertEqual(status,200,project)
+        status,doc=s.raw('/api/diagrams',{'title':'Agent diagram','pagesJson':json.dumps(pages())},headers=headers)
+        self.assertIn(status,(200,201),doc)
+        status,moved=s.raw(f"/api/diagrams/{doc['id']}/move",{'targetProjectId':project['id']},headers=headers,method='PATCH')
+        self.assertEqual(status,200,moved)
+        self.assertEqual(moved['projectId'],project['id'])
+        self.assertTrue(any(p['id']==project['id'] for p in
+                            json.loads(s.tool('list_projects',headers=headers)['content'][0]['text'])))
         tid=s.http('/api/auth/tokens')[1][0]['id']
         self.assertEqual(s.http('/api/auth/tokens/'+tid,method='DELETE')[0],204)
         self.assertEqual(s.rpc('tools/list',headers=headers)[0],401)
+        self.assertEqual(s.raw('/api/projects',headers=headers)[0],401)
         self.assertEqual(s.http('/api/auth/admin/change-password',{'currentPassword':'202699','newPassword':'test-password'})[0],204)
         self.assertEqual(s.http('/api/auth/logout',{})[0],204)
         self.assertEqual(s.http('/api/auth/me')[0],401)

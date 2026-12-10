@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using System.Text.Json;
+using FlowStudio.Api.Auth;
 using FlowStudio.Api.Data;
 using FlowStudio.Api.Models;
 using Microsoft.AspNetCore.Authentication;
@@ -47,7 +48,20 @@ public static class AuthEndpoints
                 _ => new ConcurrencyLimiterOptions { PermitLimit = 1, QueueLimit = 32, QueueProcessingOrder = QueueProcessingOrder.OldestFirst }));
         });
         builder.Services.AddAuthorization();
-        var auth = builder.Services.AddAuthentication("Cookies").AddCookie("Cookies", o =>
+        var auth = builder.Services.AddAuthentication(o =>
+        {
+            // Pick the cookie session or a personal bearer token per request.
+            o.DefaultScheme = "CookieOrToken";
+            o.DefaultChallengeScheme = "CookieOrToken";
+        })
+        .AddPolicyScheme("CookieOrToken", "Web cookie or personal token", o =>
+        {
+            o.ForwardDefaultSelector = ctx => PersonalTokenAuth.IsBearer(ctx.Request)
+                ? PersonalTokenAuth.Scheme
+                : "Cookies";
+        })
+        .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, PersonalTokenAuthenticationHandler>(PersonalTokenAuth.Scheme, _ => { })
+        .AddCookie("Cookies", o =>
         {
             o.Cookie.Name = "FlowStudio.Session";
             o.Cookie.HttpOnly = true;
@@ -157,7 +171,8 @@ public static class AuthEndpoints
         api.MapGet("/me", async (HttpContext ctx, AppDbContext db) => Profile(await db.Users.SingleAsync(u => u.Id == ctx.User.UserId()))).RequireAuthorization();
         api.MapPost("/logout", async (HttpContext ctx, AppDbContext db) =>
         {
-            var id = Guid.Parse(ctx.User.FindFirstValue("session")!);
+            // A personal-token request has no browser session; nothing to revoke.
+            if (!Guid.TryParse(ctx.User.FindFirstValue("session"), out var id)) return Results.NoContent();
             await db.UserSessions.Where(s => s.Id == id).ExecuteDeleteAsync();
             FlowStudio.Api.Hubs.DiagramHub.DisconnectSession(id);
             await ctx.SignOutAsync();

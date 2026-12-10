@@ -22,14 +22,18 @@ looks like this (the exact keys depend on the client):
 }
 ```
 
-The client discovers these five tools:
+The client discovers these nine tools:
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `list_diagrams` | Optional `limit` (1–100), `offset`, `projectId` | IDs, titles, revisions, web links |
-| `get_diagram` | `id` | Full pages, title, `updatedAt`, web link |
+| `list_projects` | Optional `q`, `includeArchived` | IDs, names, colors, diagram counts, web links |
+| `create_project` | `name`, optional `description`, `color` | Created project and web link |
+| `update_project` | `id`, `name`, optional `description`, `color`, `isArchived` | Updated project; set `isArchived` to archive |
+| `move_diagram` | `id`, `projectId` | Diagram moved into the project |
+| `list_diagrams` | Optional `limit` (1–100), `offset`, `projectId` | IDs, titles, projects, revisions, web links |
+| `get_diagram` | `id` | Full pages, title, project, `updatedAt`, web link |
 | `create_diagram` | `title`, `pages`, optional `projectId` | Created diagram and web link |
-| `update_diagram` | `id`, `title`, `pages`, `expectedUpdatedAt` | Updated diagram and web link |
+| `update_diagram` | `id`, `title`, `pages`, `expectedUpdatedAt`, optional `projectId` | Updated diagram; `projectId` moves it |
 | `create_snapshot` | `id`, `commitMessage` | Snapshot ID and version number |
 
 Example instruction to an agent:
@@ -137,7 +141,27 @@ at the server or a trusted proxy. Do not forward an unauthenticated public MCP
 route to the local server. Browser clients additionally need an appropriate
 ASP.NET CORS policy; the default CORS policy allows the local Vite frontend only.
 
-The instance MCP key and local loopback access operate as the active account selected by `Mcp__OwnerUsername` (defaults to the configured administrator). Users can create and revoke personal tokens in the account menu under **Token MCP cá nhân**. A personal token is displayed once. Send it as `Authorization: Bearer <token>` to access that user's projects. Blocking a user also blocks their tokens. Web links require a signed-in browser session belonging to the diagram owner.
+The instance MCP key and local loopback access operate as the active account selected by `Mcp__OwnerUsername` (defaults to the configured administrator). Users can create and revoke personal tokens in the account menu under **Token cá nhân (MCP + API)**. A personal token is displayed once. Send it as `Authorization: Bearer <token>` to access that user's projects. Blocking a user also blocks their tokens. Web links require a signed-in browser session belonging to the diagram owner.
+
+A personal token is not limited to `/mcp`: the REST API accepts the same bearer
+header, with the token owner's permissions. For example, an agent can create a
+project and move a diagram without a browser session:
+
+```sh
+curl -X POST https://flow.example/api/projects \
+  -H "Authorization: Bearer fs_pat_..." \
+  -H "Content-Type: application/json" \
+  -d '{"name":"AGV ↔ Slitter","color":"#2563EB"}'
+
+curl -X PATCH https://flow.example/api/diagrams/<diagram-id>/move \
+  -H "Authorization: Bearer fs_pat_..." \
+  -H "Content-Type: application/json" \
+  -d '{"targetProjectId":"<project-id>"}'
+```
+
+Requests authenticated with a bearer token do not need the
+`X-Requested-With: XMLHttpRequest` CSRF header that cookie-authenticated browser
+requests must send.
 
 ## Verification
 

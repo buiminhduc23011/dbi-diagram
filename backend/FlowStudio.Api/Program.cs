@@ -1,3 +1,4 @@
+using FlowStudio.Api.Auth;
 using FlowStudio.Api.Data;
 using FlowStudio.Api.DTOs;
 using FlowStudio.Api.Endpoints;
@@ -26,7 +27,7 @@ builder.Services.AddSingleton<DiagramValidator>();
 builder.Services.AddScoped<DiagramService>();
 var mcpEnabled = builder.Configuration.GetValue("Mcp:Enabled", true);
 if (mcpEnabled)
-    builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<DiagramTools>();
+    builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<DiagramTools>().WithTools<ProjectTools>();
 var app = builder.Build();
 app.UseForwardedHeaders();
 using (var scope = app.Services.CreateScope())
@@ -51,7 +52,11 @@ app.Use(async (ctx, next) =>
 });
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) && ctx.Request.Headers["X-Requested-With"] != "XMLHttpRequest")
+    // The X-Requested-With header is a CSRF guard for cookie sessions. Bearer
+    // personal tokens are not sent by browsers automatically, so API clients
+    // using them do not need that header.
+    if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) &&
+        !PersonalTokenAuth.IsBearer(ctx.Request) && ctx.Request.Headers["X-Requested-With"] != "XMLHttpRequest")
     { ctx.Response.StatusCode = 403; return; }
     try { await next(); }
     catch (DiagramFailure e) { await Results.Problem(e.Message, statusCode: e.Status).ExecuteAsync(ctx); }
