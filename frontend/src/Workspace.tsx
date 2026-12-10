@@ -13,7 +13,6 @@ import {
   Modal,
   Select,
   Space,
-  Tabs,
   Typography,
 } from "antd";
 import {
@@ -211,7 +210,6 @@ export function Login() {
     session_expired: "Phiên đăng nhập đã kết thúc.",
   };
   const [error, setError] = useState(errors[params.get("error") || ""]);
-  const [loginTab, setLoginTab] = useState("admin");
 
   const googlePane = (
     <div className="login-google-pane">
@@ -289,28 +287,9 @@ export function Login() {
             message={error}
           />
         )}
-        <Tabs
-          activeKey={loginTab}
-          onChange={setLoginTab}
-          items={[
-            {
-              key: "admin",
-              label: "Quản trị viên",
-              children: (
-                <>
-                  {adminPane}
-                  <Divider plain>hoặc</Divider>
-                  {googlePane}
-                </>
-              ),
-            },
-            {
-              key: "google",
-              label: "Google SSO",
-              children: googlePane,
-            },
-          ]}
-        />
+        {adminPane}
+        <Divider plain>hoặc</Divider>
+        {googlePane}
       </Card>
     </main>
   );
