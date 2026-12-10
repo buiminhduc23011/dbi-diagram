@@ -48,7 +48,7 @@ export type Page = {
   layers: { id: string; name: string; visible: boolean; locked: boolean }[];
   viewport: Viewport;
 };
-export type Doc = { id: string; title: string; pages: Page[] };
+export type Doc = { projectId?: string; projectName?: string; id: string; title: string; pages: Page[] };
 export const uid = () => crypto.randomUUID();
 export const blank = (name = "Page 1"): Page => ({
   id: uid(),

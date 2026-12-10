@@ -26,9 +26,9 @@ The client discovers these five tools:
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `list_diagrams` | Optional `limit` (1–100), `offset` | IDs, titles, revisions, web links |
+| `list_diagrams` | Optional `limit` (1–100), `offset`, `projectId` | IDs, titles, revisions, web links |
 | `get_diagram` | `id` | Full pages, title, `updatedAt`, web link |
-| `create_diagram` | `title`, `pages` | Created diagram and web link |
+| `create_diagram` | `title`, `pages`, optional `projectId` | Created diagram and web link |
 | `update_diagram` | `id`, `title`, `pages`, `expectedUpdatedAt` | Updated diagram and web link |
 | `create_snapshot` | `id`, `commitMessage` | Snapshot ID and version number |
 
@@ -137,12 +137,7 @@ at the server or a trusted proxy. Do not forward an unauthenticated public MCP
 route to the local server. Browser clients additionally need an appropriate
 ASP.NET CORS policy; the default CORS policy allows the local Vite frontend only.
 
-**The MCP key protects `/mcp` only.** Flow Studio still uses a shared-instance
-access model: the existing REST API and SignalR hub do not have user/workspace
-authorization. The key grants access to all diagrams in this instance, not a
-single workspace. For an Internet deployment, protect the entire application
-with a gateway/VPN or add app-wide authentication and workspace authorization.
-Do not treat an MCP key alone as protection for the REST API.
+The instance MCP key and local loopback access operate as the active account selected by `Mcp__OwnerUsername` (defaults to the configured administrator). Users can create and revoke personal tokens in the account menu under **Token MCP cá nhân**. A personal token is displayed once. Send it as `Authorization: Bearer <token>` to access that user's projects. Blocking a user also blocks their tokens. Web links require a signed-in browser session belonging to the diagram owner.
 
 ## Verification
 

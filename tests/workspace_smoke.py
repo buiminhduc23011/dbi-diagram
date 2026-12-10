@@ -1,0 +1,90 @@
+"""Exercise the ownership migration and workspace APIs against temporary SQLite databases."""
+from contextlib import closing
+import json
+import sqlite3
+import unittest
+import uuid
+from pathlib import Path
+
+from mcp_smoke import Server, pages
+
+
+def legacy_database(path):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript("""
+            CREATE TABLE __EFMigrationsHistory(MigrationId TEXT PRIMARY KEY,ProductVersion TEXT NOT NULL);
+            INSERT INTO __EFMigrationsHistory VALUES('20260101000000_InitialSchema','10.0.16');
+            CREATE TABLE Diagrams(Id TEXT PRIMARY KEY,Title TEXT,Description TEXT,SchemaVersion TEXT,PagesJson TEXT,CreatedAt TEXT,UpdatedAt TEXT);
+            CREATE TABLE Versions(Id TEXT PRIMARY KEY,DiagramId TEXT REFERENCES Diagrams(Id) ON DELETE CASCADE,VersionNumber INTEGER,CommitMessage TEXT,PagesJson TEXT,CreatedAt TEXT);
+            CREATE UNIQUE INDEX IX_Versions_DiagramId_VersionNumber ON Versions(DiagramId,VersionNumber);
+        """)
+        diagram = str(uuid.uuid4()).upper()
+        db.execute("INSERT INTO Diagrams VALUES(?, 'Legacy', NULL,'1.0',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",(diagram,json.dumps(pages())))
+        db.execute("INSERT INTO Versions VALUES(?,?,1,'Original',?,CURRENT_TIMESTAMP)",(str(uuid.uuid4()).upper(),diagram,json.dumps(pages())))
+
+
+class WorkspaceTests(unittest.TestCase):
+    def test_migration_projects_and_moderation(self):
+        s=Server(initialize_db=legacy_database)
+        self.addCleanup(s.close)
+        status,projects=s.http('/api/projects')
+        self.assertEqual(status,200)
+        self.assertEqual(projects[0]['name'],'Legacy Diagrams')
+        old=projects[0]['id']
+        status,project=s.http('/api/projects/'+old)
+        self.assertEqual(status,200,project)
+        diagram=project['diagrams'][0]['id']
+        self.assertEqual(project['diagrams'][0]['pageCount'],1)
+        self.assertEqual(s.http(f'/api/diagrams/{diagram}/versions')[1][0]['commitMessage'],'Original')
+        new=s.http('/api/projects',{'name':'New','color':'#000000'})[1]['id']
+        self.assertEqual(s.http(f'/api/diagrams/{diagram}/move',{'targetProjectId':new},method='PATCH')[0],200)
+        self.assertEqual(s.http('/api/projects/'+new,{'name':'Archived','isArchived':True},method='PUT')[0],200)
+        self.assertEqual(s.http('/api/projects?archived=true')[1][0]['id'],new)
+        other=str(uuid.uuid4()).upper()
+        foreign=str(uuid.uuid4()).upper()
+        foreign_doc=str(uuid.uuid4()).upper()
+        with closing(sqlite3.connect(Path(s.temp.name)/'test.db')) as db, db:
+            db.execute("INSERT INTO Users(Id,AuthProvider,GoogleSub,Email,DisplayName,Role,Status,SecurityStamp,CreatedAt) VALUES(?,'Google','other','other@example.test','Other','User','Active','other',CURRENT_TIMESTAMP)",(other,))
+            db.execute("INSERT INTO Projects VALUES(?,?,'Other',NULL,'#2563EB',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",(foreign,other))
+            db.execute('INSERT INTO Diagrams SELECT ?,Title,Description,SchemaVersion,PagesJson,CreatedAt,UpdatedAt,?,? FROM Diagrams LIMIT 1',(foreign_doc,other,foreign))
+        for path in ['/api/projects/'+foreign,'/api/diagrams/'+foreign_doc,'/api/diagrams/'+foreign_doc+'/versions']:
+            self.assertEqual(s.http(path)[0],404)
+        self.assertTrue(s.tool('get_diagram',id=foreign_doc)['isError'])
+        self.assertEqual(s.http(f'/api/diagrams/{diagram}/move',{'targetProjectId':foreign},method='PATCH')[0],404)
+        admin=s.http('/api/auth/me')[1]['id']
+        self.assertEqual(s.http(f'/api/admin/users/{admin}/block',{})[0],400)
+        self.assertEqual(s.http(f'/api/admin/users/{admin}',method='DELETE')[0],400)
+        path='/api/admin/users/'+other
+        self.assertEqual(s.http(path+'/block',{'reason':'test'})[0],204)
+        self.assertEqual(s.http('/api/admin/users?status=Blocked')[1]['total'],1)
+        self.assertEqual(s.http(path+'/unblock',{})[0],204)
+        self.assertEqual(s.http(path+'?banEmail=true',method='DELETE')[0],204)
+        email=s.http('/api/admin/blocked-emails')[1][0]
+        self.assertEqual(email['email'],'other@example.test')
+        self.assertEqual(s.http('/api/admin/blocked-emails/'+email['id'],method='DELETE')[0],204)
+        self.assertEqual(s.http('/api/admin/audit-logs')[1]['total'],4)
+        self.assertEqual(s.http('/api/projects/'+new,method='DELETE')[0],204)
+        with closing(sqlite3.connect(Path(s.temp.name)/'test.db')) as db, db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM Versions').fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM Diagrams').fetchone()[0],0)
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+
+    def test_sessions_tokens_and_login_limit(self):
+        s=Server(key='configured')
+        self.addCleanup(s.close)
+        token=s.http('/api/auth/tokens',{'name':'Test'})[1]['token']
+        headers={'Authorization':'Bearer '+token}
+        self.assertEqual(s.rpc('tools/list',headers=headers)[0],200)
+        tid=s.http('/api/auth/tokens')[1][0]['id']
+        self.assertEqual(s.http('/api/auth/tokens/'+tid,method='DELETE')[0],204)
+        self.assertEqual(s.rpc('tools/list',headers=headers)[0],401)
+        self.assertEqual(s.http('/api/auth/admin/change-password',{'currentPassword':'202699','newPassword':'test-password'})[0],204)
+        self.assertEqual(s.http('/api/auth/logout',{})[0],204)
+        self.assertEqual(s.http('/api/auth/me')[0],401)
+        for i in range(5):
+            self.assertEqual(s.http('/api/auth/admin/login',{'username':'ducne','password':'wrong'})[0],401)
+        self.assertEqual(s.http('/api/auth/admin/login',{'username':'ducne','password':'test-password'})[0],429)
+
+
+if __name__=='__main__':
+    unittest.main(verbosity=2)

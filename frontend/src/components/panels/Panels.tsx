@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { App, Drawer, Modal, Input, Button, Empty, Tooltip } from "antd";
+import { http } from "../../api/session";
+import { App, Select, Drawer, Modal, Input, Button, Empty, Tooltip } from "antd";
 import {
   CheckCircle2,
   Play,
@@ -74,6 +75,10 @@ export function Panels({
     rf = useReactFlow(),
     { message, modal } = App.useApp();
 
+  const [projectId,setProjectId]=useState(s.doc.projectId);
+  const [projects,setProjects]=useState<{id:string;name:string}[]>([]);
+  useEffect(()=>{if(kind==="workspace")void http.get("/projects").then(r=>setProjects(r.data)).catch(()=>{});},[kind]);
+  useEffect(()=>{if(kind==="workspace")void list(projectId).then(setDocs)},[kind,projectId]);
   const [draft, setDraft] = useState(""),
     [copied, setCopied] = useState(false),
     [versions, setVersions] = useState<Version[]>([]),
@@ -233,7 +238,7 @@ export function Panels({
     setDraft("");
     setAutoPlay(false);
     if (kind === "history") void reload();
-    if (kind === "workspace") list().then(setDocs);
+
     if (kind === "simulate") start(!!simRequest);
     return () =>
       onSimChange({ activeNode: "", visitedNodes: [], visitedEdges: [] });
@@ -767,7 +772,7 @@ export function Panels({
       )}
       {kind === "workspace" && (
         <>
-          <label className="drawer-field-label">Create new workspace</label>
+          <Select aria-label="Dự án" style={{width:"100%"}} value={projectId} onChange={setProjectId} options={projects.map(p=>({value:p.id,label:p.name}))}/><label className="drawer-field-label">Tạo sơ đồ mới</label>
           <div className="panel-actions">
             <Input
               maxLength={200}
@@ -776,7 +781,7 @@ export function Panels({
               onChange={(e) => setDraft(e.target.value)}
               onPressEnter={() => {
                 if (!draft.trim()) return;
-                openDoc({ id: uid(), title: draft.trim(), pages: [blank()] });
+                openDoc({ projectId, id: uid(), title: draft.trim(), pages: [blank()] });
                 close();
               }}
             />
@@ -785,7 +790,7 @@ export function Panels({
               icon={<Plus size={14} />}
               disabled={!draft.trim()}
               onClick={() => {
-                openDoc({ id: uid(), title: draft.trim(), pages: [blank()] });
+                openDoc({ projectId, id: uid(), title: draft.trim(), pages: [blank()] });
                 close();
               }}
             >
@@ -835,12 +840,13 @@ export function Panels({
                         okButtonProps: { danger: true },
                         onOk: async () => {
                           await destroy(d.id);
-                          const remaining = await list();
+                          const remaining = await list(projectId);
                           if (s.doc.id === d.id)
                             openDoc(
                               remaining[0]
                                 ? await read(remaining[0].id)
                                 : {
+                                    projectId,
                                     id: uid(),
                                     title: "Untitled workspace",
                                     pages: [blank()],

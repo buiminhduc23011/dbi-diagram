@@ -7,7 +7,9 @@ using FlowStudio.Api.Services;
 using FlowStudio.Api.Mcp;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("FlowStudio") ?? "Data Source=flow-studio.db"));
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyMethod().AllowAnyHeader().AllowCredentials()));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(builder.Configuration["Auth:FrontendBaseUrl"]?.TrimEnd('/') ?? "http://localhost:5173").AllowAnyMethod().AllowAnyHeader().AllowCredentials()));
+builder.AddWorkspaceAuth();
+builder.Services.AddScoped<ProjectService>();
 builder.Services.AddSignalR();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -17,16 +19,55 @@ var mcpEnabled = builder.Configuration.GetValue("Mcp:Enabled", true);
 if (mcpEnabled)
     builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<DiagramTools>();
 var app = builder.Build();
-using (var scope = app.Services.CreateScope()) scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+    await AdminSeeder.EnsureAdmin(db, builder.Configuration);
+}
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRouting();
 app.UseCors();
+app.UseRateLimiter();
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/hubs") && ctx.Request.Headers.Origin is { Count: > 0 } origin &&
+        origin.ToString() != $"{ctx.Request.Scheme}://{ctx.Request.Host}" &&
+        origin.ToString() != (app.Configuration["Auth:FrontendBaseUrl"] ?? (app.Environment.IsDevelopment() ? "http://localhost:5173" : "")).TrimEnd('/'))
+    { ctx.Response.StatusCode = 403; return; }
+    await next();
+});
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) && ctx.Request.Headers["X-Requested-With"] != "XMLHttpRequest")
+    { ctx.Response.StatusCode = 403; return; }
+    try { await next(); }
+    catch (DiagramFailure e) { await Results.Problem(e.Message, statusCode: e.Status).ExecuteAsync(ctx); }
+});
+app.UseAuthentication();
+app.UseAuthorization();
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path == "/admin" && ctx.User.Identity?.IsAuthenticated == true && !ctx.User.IsInRole("Admin"))
+    { ctx.Response.StatusCode = 403; return; }
+    if (ctx.Request.Headers.TryGetValue("X-Workspace-User", out var owner) &&
+        ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value != owner.ToString())
+    { ctx.Response.StatusCode = 401; return; }
+    await next();
+});
+app.MapAuth();
+app.MapWorkspace();
 if (mcpEnabled)
 {
     app.UseWhen(c => c.Request.Path.StartsWithSegments("/mcp"), branch => branch.Use(McpAccess.Check));
     app.MapMcp("/mcp");
 }
 app.MapDiagrams();
-app.MapHub<DiagramHub>("/hubs/diagram");
+app.MapHub<DiagramHub>("/hubs/diagram", o => o.CloseOnAuthenticationExpiration = true);
+foreach (var route in new[] { "/", "/login", "/admin", "/projects", "/projects/{id}", "/editor/{id}" })
+    app.MapFallbackToFile(route, "index.html");
 app.Run();
+
+public partial class Program { }

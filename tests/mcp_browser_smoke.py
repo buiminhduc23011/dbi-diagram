@@ -36,6 +36,10 @@ try:
             page.on('websocket', watch_socket)
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(server.url + '/?diagram=' + doc['id'])
+            page.get_by_role('tab',name='Quản trị viên').click()
+            page.get_by_label('Tên đăng nhập').fill('ducne')
+            page.get_by_label('Mật khẩu',exact=True).fill('202699')
+            page.get_by_role('button',name='Đăng nhập').click()
             expect(page.locator('.react-flow__node')).to_contain_text('Start', timeout=20000)
             print('PASS: opened diagram link', flush=True)
             deadline = time.monotonic() + 15
@@ -54,9 +58,19 @@ try:
             assert '?diagram=' + doc['id'] in page.url
             assert len(server.http('/api/diagrams')[1]) == 1, 'Opening a link created an extra diagram'
             page.goto(server.url + '/?diagram=00000000-0000-0000-0000-000000000001')
-            expect(page.get_by_role('heading', name='Could not open diagram')).to_be_visible()
+            expect(page.get_by_text('Không thể mở sơ đồ')).to_be_visible()
             page.wait_for_timeout(1000)
             assert len(server.http('/api/diagrams')[1]) == 1, 'Failed link triggered autosave'
+            page.goto(server.url+'/projects')
+            page.get_by_role('button',name='+ Dự án mới').click()
+            page.get_by_label('Tên dự án').fill('Browser project')
+            page.get_by_role('dialog').get_by_role('button',name='OK').click()
+            page.get_by_role('link',name='Browser project',exact=True).click()
+            page.get_by_role('button',name='+ Tạo diagram mới').click()
+            expect(page.locator('.doc-title')).to_contain_text('Sơ đồ mới')
+            page.goto(server.url+'/admin')
+            expect(page.get_by_role('heading',name='Quản trị hệ thống')).to_be_visible()
+            expect(page.get_by_role('cell',name='Local')).to_be_visible()
             assert not errors, errors
             print('PASS: deep link, MCP-to-web SignalR update, reload, missing link without autosave, no browser errors')
         except Exception:

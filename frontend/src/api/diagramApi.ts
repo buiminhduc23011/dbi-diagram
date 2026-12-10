@@ -1,7 +1,15 @@
+import { prefix, protect } from "./session";
 import axios from "axios";
 import { parsePages, type Doc } from "../model";
-export const api = axios.create({ baseURL: "/api/diagrams", timeout: 5000 });
+export const api = axios.create({
+  baseURL: "/api/diagrams",
+  headers: { "X-Requested-With": "XMLHttpRequest" },
+  timeout: 5000,
+});
+protect(api);
 export type Remote = {
+  projectId: string;
+  projectName?: string;
   id: string;
   title: string;
   pagesJson: string;
@@ -9,28 +17,40 @@ export type Remote = {
 };
 export const decode = (r: Remote): Doc => ({
   id: r.id,
+  projectId: r.projectId,
+  projectName: r.projectName,
   title: r.title,
   pages: parsePages(JSON.parse(r.pagesJson)),
 });
 const serverIds = new Set<string>();
-const key = (id: string) => "flow.doc." + id;
+const key = (id: string) => prefix() + "doc." + id;
 export function cache(d: Doc) {
   localStorage.setItem(key(d.id), JSON.stringify(d));
-  localStorage.setItem("flow.current", JSON.stringify(d));
+  localStorage.setItem(prefix() + "current", JSON.stringify(d));
 }
 export function localDocs(): Doc[] {
   return Object.keys(localStorage)
-    .filter((k) => k.startsWith("flow.doc."))
+    .filter((k) => k.startsWith(prefix() + "doc."))
     .map((k) => JSON.parse(localStorage.getItem(k)!));
 }
-export async function list() {
-  const local = localDocs().map(({ id, title }) => ({ id, title }));
+export async function list(projectId?: string) {
+  const local = localDocs()
+    .filter((d) => !projectId || d.projectId === projectId)
+    .map(({ id, title }) => ({ id, title }));
   try {
-    const remote = (await api.get<{ id: string; title: string }[]>("")).data;
+    const remote = (
+      await api.get<{ id: string; title: string }[]>("", {
+        params: { projectId },
+      })
+    ).data;
     remote.forEach((d) => serverIds.add(d.id));
     return [
       ...remote,
-      ...local.filter((d) => !remote.some((r) => r.id === d.id)),
+      ...local.filter(
+        (d) =>
+          !localStorage.getItem(prefix() + "rev." + d.id) &&
+          !remote.some((r) => r.id === d.id),
+      ),
     ];
   } catch {
     return local;
@@ -53,25 +73,28 @@ export function isSynced(d: Doc) {
   const r = revisions.get(d.id);
   return (
     JSON.stringify(d) ===
-    (r ? JSON.stringify(r.base) : localStorage.getItem("flow.synced." + d.id))
+    (r
+      ? JSON.stringify(r.base)
+      : localStorage.getItem(prefix() + "synced." + d.id))
   );
 }
 export function accept(r: Remote) {
   serverIds.add(r.id);
   revisions.set(r.id, { time: r.updatedAt, base: decode(r) });
-  localStorage.setItem("flow.rev." + r.id, r.updatedAt);
-  localStorage.setItem("flow.synced." + r.id, JSON.stringify(decode(r)));
+  localStorage.setItem(prefix() + "rev." + r.id, r.updatedAt);
+  localStorage.setItem(prefix() + "synced." + r.id, JSON.stringify(decode(r)));
 }
 export async function save(d: Doc) {
   cache(d);
   const rev = revisions.get(d.id);
-  const updatedAt = rev?.time ?? localStorage.getItem("flow.rev." + d.id);
+  const updatedAt = rev?.time ?? localStorage.getItem(prefix() + "rev." + d.id);
   const base =
     rev?.base ??
-    JSON.parse(localStorage.getItem("flow.synced." + d.id) ?? "null");
+    JSON.parse(localStorage.getItem(prefix() + "synced." + d.id) ?? "null");
   const body = {
     id: d.id,
     title: d.title,
+    projectId: updatedAt ? undefined : d.projectId,
     pagesJson: JSON.stringify(d.pages),
     updatedAt,
   };
@@ -102,7 +125,7 @@ export async function save(d: Doc) {
   return decode(r.data);
 }
 export async function destroy(id: string) {
-  if (serverIds.has(id) || localStorage.getItem("flow.rev." + id)) {
+  if (serverIds.has(id) || localStorage.getItem(prefix() + "rev." + id)) {
     try {
       await api.delete("/" + id);
     } catch (e) {
@@ -111,7 +134,7 @@ export async function destroy(id: string) {
   }
   serverIds.delete(id);
   revisions.delete(id);
-  for (const k of [key(id), "flow.rev." + id, "flow.synced." + id])
+  for (const k of [key(id), prefix() + "rev." + id, prefix() + "synced." + id])
     localStorage.removeItem(k);
 }
 export const conflict = (e: unknown) =>

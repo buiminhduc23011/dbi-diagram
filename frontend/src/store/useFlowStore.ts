@@ -4,20 +4,11 @@ import {
   type FNode,
   blank,
   example,
-  parsePages,
+
   type Doc,
   type Page,
 } from "../model";
-function initial() {
-  try {
-    const d = JSON.parse(localStorage.getItem("flow.current") || "null") as Doc;
-    parsePages(d.pages);
-    return d;
-  } catch {
-    return example();
-  }
-}
-const doc = initial();
+const doc = example();
 type State = {
   clipboard: { nodes: FNode[]; edges: Page["edges"] };
   doc: Doc;

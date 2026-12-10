@@ -20,7 +20,16 @@ public static class McpAccess
                 return;
             }
         }
-        if (string.IsNullOrWhiteSpace(token))
+        var db = context.RequestServices.GetRequiredService<FlowStudio.Api.Data.AppDbContext>();
+        var authorization = request.Headers.Authorization.ToString();
+        FlowStudio.Api.Models.User? personalOwner = null;
+        if (authorization.StartsWith("Bearer fs_pat_", StringComparison.Ordinal))
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(authorization[7..])));
+            personalOwner = db.Users.FirstOrDefault(u => u.Status == "Active" && db.PersonalTokens.Any(t => t.Hash == hash && t.UserId == u.Id));
+            if (personalOwner == null) { context.Response.StatusCode = 401; return; }
+        }
+        else if (string.IsNullOrWhiteSpace(token))
         {
             var host = request.Host.Host;
             var localHost = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
@@ -43,6 +52,10 @@ public static class McpAccess
                 return;
             }
         }
+        var ownerName = config["Mcp:OwnerUsername"] ?? config["Auth:DefaultAdmin:Username"] ?? "ducne";
+        var owner = personalOwner ?? db.Users.SingleOrDefault(u => u.Username == ownerName && u.Status == "Active");
+        if (owner == null) { context.Response.StatusCode = 403; return; }
+        context.User = new(new System.Security.Claims.ClaimsIdentity([new(System.Security.Claims.ClaimTypes.NameIdentifier, owner.Id.ToString())], "MCP"));
         await next();
     }
 }

@@ -2692,3 +2692,10 @@ kbd {
 [data-theme="dark"] .sim-branch-btn:hover {
   color: var(--text-main);
 }
+
+.workspace-screen,.login-screen{height:100dvh;overflow:auto;background:var(--bg,#f4f5f7);color:var(--text,#182336)}
+.login-screen{display:grid;place-items:center}.login-screen h1,.workspace-bar a{display:flex;align-items:center;gap:10px}
+.workspace-bar{display:flex;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid #8998aa55;background:var(--surface,#fff);flex-wrap:wrap}
+.workspace-bar>a{font-size:20px;font-weight:650;color:inherit;text-decoration:none}.workspace-layout{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:85vh}.workspace-layout aside{padding:20px 12px;border-right:1px solid #8998aa55}.workspace-layout aside a{overflow:hidden;text-overflow:ellipsis}.workspace-layout section,.admin-content{padding:24px clamp(16px,3vw,48px)}.workspace-grid,.stats-grid{display:grid;gap:16px;margin:20px 0;grid-template-columns:repeat(auto-fill,minmax(245px,1fr))}.stats-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+[data-theme=dark] .workspace-screen,[data-theme=dark] .login-screen{background:#101b2b;color:#edf3fb}[data-theme=dark] .workspace-bar{background:#172538}
+@media(max-width:720px){.workspace-layout{display:block}.workspace-layout aside{display:flex;gap:6px;overflow:auto;padding:8px}.workspace-layout aside>*{min-width:max-content}.workspace-bar{padding:10px;gap:6px}}

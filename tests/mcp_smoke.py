@@ -1,6 +1,7 @@
 """Integration checks against a real server and isolated SQLite database.
 Run: dotnet build backend/FlowStudio.Api && python tests/mcp_smoke.py
 """
+import http.cookiejar
 import copy
 import json
 import os
@@ -28,7 +29,8 @@ def pages():
 
 
 class Server:
-    def __init__(self, key=None, enabled=True, web_assets=False):
+    def __init__(self, key=None, enabled=True, web_assets=False, initialize_db=None):
+        self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.temp = tempfile.TemporaryDirectory()
         if web_assets:
             shutil.copytree(Path(__file__).resolve().parents[1] / 'frontend/dist', Path(self.temp.name) / 'wwwroot')
@@ -40,13 +42,16 @@ class Server:
                    ConnectionStrings__FlowStudio=f'Data Source={self.temp.name}/test.db',
                    Mcp__PublicBaseUrl='https://flow.example', Mcp__Enabled=str(enabled).lower(),
                    Mcp__ApiKey=key or '')
+        if initialize_db:
+            initialize_db(Path(self.temp.name) / "test.db")
         self.log = open(Path(self.temp.name) / 'server.log', 'w+')
         self.process = subprocess.Popen(['dotnet', str(DLL), '--urls', self.url], cwd=self.temp.name,
                                         env=env, stdout=self.log, stderr=self.log,
                                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         for _ in range(100):
             try:
-                if self.http('/api/diagrams')[0] == 200:
+                if self.http('/api/auth/me')[0] == 401:
+                    assert self.http('/api/auth/admin/login', {'username':'ducne','password':'202699'})[0] == 200
                     return
             except OSError:
                 pass
@@ -63,9 +68,9 @@ class Server:
     def http(self, path, body=None, headers=None, method=None):
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(self.url + path, data=data, method=method,
-                                         headers={'Content-Type': 'application/json', **(headers or {})})
+                                         headers={'Content-Type': 'application/json', 'X-Requested-With':'XMLHttpRequest', **(headers or {})})
         try:
-            response = urllib.request.urlopen(request, timeout=10)
+            response = self.client.open(request, timeout=10)
         except urllib.error.HTTPError as error:
             response = error
         with response:

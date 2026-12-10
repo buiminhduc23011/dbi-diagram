@@ -22,7 +22,7 @@ Open [Flow Studio](http://localhost:5173). Vite proxies API and SignalR requests
 
 ## Workspaces
 
-The first visit opens an editable order-fulfillment example. Use **Workspace** to create or open diagrams. Two browsers can collaborate by opening the same diagram from this menu. Shape and connection changes autosave, and disconnected browsers keep a local copy. Separate concurrent edits merge against the shared revision. An overlapping edit to the same property displays a save conflict and preserves the local copy for export.
+Sign in with Google to open your projects. Each new Google account receives **My First Project**. Create a diagram from its project page. Two browsers signed in to the same account can open the same diagram. The editor workspace drawer switches between your projects. Shape and connection changes autosave, and disconnected browsers keep a local copy. Separate concurrent edits merge against the shared revision. An overlapping edit to the same property displays a save conflict and preserves the local copy for export.
 
 Use **Simulate** to follow a path and choose decision branches. **Version history** records named snapshots. Restoring a snapshot creates an editable working copy. JSON preserves all pages, geometry, layers, metadata, and viewports. Mermaid import and export support flowchart node declarations and directed, optionally labeled connections in TB, TD, or LR orientation. PNG and SVG export the active canvas.
 
@@ -43,4 +43,12 @@ cd publish
 dotnet FlowStudio.Api.dll
 ```
 
-Publishing installs the locked frontend dependencies, builds Vite assets, and places them in the API's wwwroot directory. Set ASPNETCORE_URLS for the listening address and ConnectionStrings__FlowStudio for the SQLite connection string. The default database is flow-studio.db in the working directory. Workspaces use a shared access model in which connected clients can list, edit, and delete diagrams.
+Publishing installs the locked frontend dependencies, builds Vite assets, and places them in the API's wwwroot directory. Set ASPNETCORE_URLS for the listening address and ConnectionStrings__FlowStudio for the SQLite connection string. The default database is flow-studio.db in the working directory. Serve production over HTTPS so browsers can send the secure session cookie.
+
+## Authentication and administration
+
+Set `Auth__Google__ClientId` and `Auth__Google__ClientSecret` in the API environment. Register the public callback URL in Google Cloud, for example `http://localhost:5173/api/auth/google/callback` for Vite development. The callback path can be changed with `Auth__Google__CallbackPath`. Use `Auth__FrontendBaseUrl` when the SPA runs at a different public origin.
+
+The administrator tab on `/login` accepts the initial credentials `ducne` / `202699`. Set `Auth__DefaultAdmin__Username` and `Auth__DefaultAdmin__Password` before the first startup to override them. For an existing installation, change the password in the security tab at `/admin`. On upgrade, existing diagrams and versions move into the administrator's **Legacy Diagrams** project.
+
+Run `dotnet run --project backend/FlowStudio.Auth.Tests` to exercise OAuth with a simulated Google backchannel, including SignalR ownership and forced logout. Run `python tests/workspace_smoke.py` after the backend build to check legacy migration, projects, sessions and moderation against isolated databases.

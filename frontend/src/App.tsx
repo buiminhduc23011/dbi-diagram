@@ -1,3 +1,4 @@
+import { Account } from "./Workspace";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   App as AntApp,
@@ -398,6 +399,7 @@ export default function App() {
     hub.current = h;
     let live = true;
     const id = s.doc.id;
+    history.replaceState(null, "", "/?diagram=" + encodeURIComponent(id));
     h.on("Saved", (r: Remote) => {
       setPreview(null);
       setDrag({});
@@ -1169,6 +1171,7 @@ export default function App() {
       if (/\.json$/i.test(f.name)) {
         const d = JSON.parse(raw);
         s.open({
+          projectId:s.doc.projectId,
           id: uid(),
           title: String(d.title || f.name).slice(0, 200),
           pages: parsePages(d.pages ?? JSON.parse(d.pagesJson)),
@@ -1214,6 +1217,7 @@ export default function App() {
           </span>
           <span className="brand-name">Flow Studio</span>
         </div>
+        <a href={"/projects/"+(s.doc.projectId||"")} onClick={async e=>{e.preventDefault();if(await flush())location.assign("/projects/"+(s.doc.projectId||""))}}>← {s.doc.projectName || "Dự án"}</a>
         <i className="divider" />
         <Tool
           title="Workspaces"
@@ -1335,6 +1339,7 @@ export default function App() {
             </Tooltip>
           </Dropdown>
         </div>
+        <Account/>
       </Layout.Header>
 
       <div className="command-bar">

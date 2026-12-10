@@ -2,7 +2,7 @@ using System.Text.Json;
 using FluentValidation;
 namespace FlowStudio.Api.DTOs;
 
-public record DiagramWrite(string Title, string PagesJson, Guid? Id, string? Description, DateTime? UpdatedAt);
+public record DiagramWrite(string Title, string PagesJson, Guid? Id, string? Description, DateTime? UpdatedAt, Guid? ProjectId = null);
 public record VersionWrite(string CommitMessage);
 public class DiagramValidator : AbstractValidator<DiagramWrite>
 {
