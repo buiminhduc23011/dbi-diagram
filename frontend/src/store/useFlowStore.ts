@@ -4,6 +4,7 @@ import {
   type FNode,
   blank,
   example,
+  fitNodeSize,
 
   type Doc,
   type Page,
@@ -52,7 +53,11 @@ export const useFlowStore = create<State>((set, get) => ({
     get().edit((d) => fn(d.pages.find((p) => p.id === get().pageId)!), h),
   checkpoint: () =>
     set((s) => ({ past: [...s.past.slice(-59), s.doc], future: [] })),
-  open: (d) =>
+  open: (d) => {
+    // Older documents and templates were stored with dimensions that did not
+    // account for a wrapped label plus its endpoint chip, so the text was
+    // clipped by the block outline. Grow any block that cannot fit its content.
+    for (const page of d.pages) for (const n of page.nodes) fitNodeSize(n);
     set({
       doc: d,
       pageId: d.pages[0].id,
@@ -61,7 +66,8 @@ export const useFlowStore = create<State>((set, get) => ({
       selected: [],
       edgeId: null,
       revision: 0,
-    }),
+    });
+  },
   undo: (redo = false) => {
     const s = get(),
       from = redo ? s.future : s.past,

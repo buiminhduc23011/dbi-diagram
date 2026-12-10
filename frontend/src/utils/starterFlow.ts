@@ -1,4 +1,4 @@
-import { blank, edge, node, type Page } from "../model";
+import { blank, edge, fitNodeSize, node, type Page } from "../model";
 
 export type StarterKind = "linear" | "decision" | "machine" | "api";
 
@@ -82,7 +82,10 @@ export function addStarter(page: Page, kind: StarterKind, layer: string) {
       edge(decision.id, yes.id, "right", "top", "Yes", undefined, "success"),
     );
   }
-  for (const n of page.nodes) n.data.layer = layer;
+  for (const n of page.nodes) {
+    n.data.layer = layer;
+    fitNodeSize(n);
+  }
 }
 
 export type TemplateMeta = {
@@ -132,7 +135,7 @@ export const templateCatalog: TemplateMeta[] = [
 
 export const templates = templateCatalog.map((t) => [t.title] as const);
 
-export function templatePages(index: number): Page[] {
+function buildTemplatePages(index: number): Page[] {
   if (index === 0) {
     const p = blank("PLC Vision Line");
     const s1 = node("event", "Part Arrives at Station", 240, 24);
@@ -396,4 +399,12 @@ export function templatePages(index: number): Page[] {
   ];
 
   return [main, sub];
+}
+
+export function templatePages(index: number): Page[] {
+  const pages = buildTemplatePages(index);
+  // Templates set endpoints/protocols after creating nodes; grow the blocks so
+  // the label plus endpoint never gets clipped by the default dimensions.
+  for (const page of pages) for (const n of page.nodes) fitNodeSize(n);
+  return pages;
 }

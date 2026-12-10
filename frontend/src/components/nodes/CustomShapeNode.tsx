@@ -236,7 +236,9 @@ export default memo(function CustomShapeNode({
           className="zone-header"
           style={{
             borderColor: data.stroke + "44",
-            background: data.stroke + "14",
+            // Opaque header: the SVG body is stretched over the whole zone and
+            // its dashed border would otherwise cut through the title text.
+            background: `linear-gradient(${data.stroke}14, ${data.stroke}14), ${data.fill}`,
           }}
         >
           <span className="zone-title-wrap" style={{ fontSize: data.fontSize }}>

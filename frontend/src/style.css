@@ -3680,6 +3680,10 @@ kbd {
 }
 
 .zone-header {
+  /* Keep the zone title above the SVG body, whose dashed border is stretched
+     across the node and would otherwise be painted over the header text. */
+  position: relative;
+  z-index: 1;
   width: 100%;
   display: flex;
   align-items: center;

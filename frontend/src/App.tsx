@@ -890,7 +890,11 @@ export default function App() {
           hidden: layer?.visible === false,
           draggable: !present && !layer?.locked,
           connectable: !present && !layer?.locked,
-          zIndex: n.data.shape === "group" ? -1 : isActive ? 5 : undefined,
+          // Groups must stay behind everything they contain, even while they
+          // are selected: React Flow adds +1000 to a selected node's z-index,
+          // so a plain -1 became 999 and the group's opaque fill hid every
+          // child block (and the first part of their wires) inside it.
+          zIndex: n.data.shape === "group" ? -1001 : isActive ? 5 : undefined,
           className:
             (dark && n.data.fill === colors[n.data.shape][0]
               ? "dark-shape "
