@@ -279,11 +279,14 @@ export default memo(function CustomShapeNode({
                 }}
               />
             ) : (
-              <strong>{data.label}</strong>
+              <strong title={data.label}>{data.label}</strong>
             )}
           </span>
           {(proto || endpoint || ownerMeta) && (
-            <span className="zone-meta">
+            <span
+              className="zone-meta"
+              title={[proto, endpoint, ownerMeta].filter(Boolean).join(" · ")}
+            >
               {[proto, endpoint, ownerMeta].filter(Boolean).join(" · ")}
             </span>
           )}
@@ -325,13 +328,19 @@ export default memo(function CustomShapeNode({
       )}
 
       {proto && data.shape !== "group" && (
-        <small className={"node-proto proto-" + protocolTone(proto)}>
+        <small
+          className={"node-proto proto-" + protocolTone(proto)}
+          title={proto}
+        >
           {proto}
         </small>
       )}
 
       {statusMeta && (
-        <small className={"node-status " + statusTone(statusMeta)}>
+        <small
+          className={"node-status " + statusTone(statusMeta)}
+          title={statusMeta}
+        >
           {statusMeta}
         </small>
       )}
@@ -340,8 +349,8 @@ export default memo(function CustomShapeNode({
         <small
           className="node-owner"
           title={[
-            ownerMeta && `System: ${ownerMeta}`,
-            sla && `SLA/Cycle: ${sla}`,
+            ownerMeta && `Phụ trách · ${ownerMeta}`,
+            sla && `SLA / Chu kỳ · ${sla}`,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -404,7 +413,8 @@ export default memo(function CustomShapeNode({
         <button
           type="button"
           className="drill"
-          title={"Mở trang liên kết ·" + linkedTarget.name}
+          title={"Mở trang liên kết · " + linkedTarget.name}
+          aria-label={"Mở trang " + linkedTarget.name}
           onClick={(e) => {
             e.stopPropagation();
             useFlowStore.getState().switchPage(linkedTarget.id);

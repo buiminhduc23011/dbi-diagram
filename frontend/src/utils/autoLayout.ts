@@ -61,9 +61,10 @@ export function layout(p: Page, direction: "TB" | "LR") {
     const maxY = Math.max(
       ...members.map((m) => m.position.y + (m.height ?? 56)),
     );
-    grp.position = { x: minX - 28, y: minY - 48 };
+    // A narrow zone can wrap its endpoint below the title.
+    grp.position = { x: minX - 28, y: minY - 72 };
     grp.width = Math.max(240, maxX - minX + 56);
-    grp.height = Math.max(140, maxY - minY + 76);
+    grp.height = Math.max(140, maxY - minY + 100);
   }
 
   for (const e of p.edges) {

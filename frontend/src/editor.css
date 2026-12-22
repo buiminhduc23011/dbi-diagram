@@ -507,6 +507,11 @@
 }
 .inspector .ins-section .spec-two-col {
   align-items: end;
+  margin-bottom: 10px;
+}
+.inspector .spec-two-col .ant-form-item {
+  margin-bottom: 0;
+  min-width: 0;
 }
 .studio .cat-pills {
   display: grid;
@@ -516,10 +521,12 @@
   padding-inline: 0;
 }
 .studio .kind-database .node-label {
-  padding-top: 24px;
+  position: absolute;
+  inset: 30% 0 9%;
+  padding-block: 0;
 }
 .studio .kind-queue .node-label {
-  padding-inline: 18px 31px;
+  padding-inline: 8% 21%;
 }
 .studio .command-bar .icon-dropdown-btn > svg {
   flex: none;

@@ -286,6 +286,10 @@ export default function ShapePalette({
             const count = page.nodes.filter(
               (n) => n.data.layer === l.id,
             ).length;
+            const fallback = page.layers.find(
+              (x) => x.id !== l.id && x.visible && !x.locked,
+            );
+            const needsLayer = count > 0 && !fallback;
             return (
               <div
                 className={
@@ -352,17 +356,28 @@ export default function ShapePalette({
                     <button
                       type="button"
                       className="layer-icon danger"
-                      title="Xóa lớp và chuyển khối sang lớp còn lại"
-                      disabled={l.locked}
+                      title={
+                        l.locked
+                          ? "Mở khóa trước khi xóa lớp"
+                          : needsLayer
+                            ? "Hãy hiện và mở khóa một lớp khác để nhận các khối"
+                            : count
+                              ? `Xóa lớp và chuyển ${count} khối đến ${fallback?.name}`
+                              : "Xóa lớp trống"
+                      }
+                      disabled={l.locked || needsLayer}
                       onClick={() =>
                         s.pageEdit((p) => {
                           const remaining = p.layers.filter(
                             (x) => x.id !== l.id,
                           );
-                          if (!remaining.length) return;
-                          const fallback = remaining[0].id;
-                          for (const n of p.nodes) {
-                            if (n.data.layer === l.id) n.data.layer = fallback;
+                          if (!remaining.length || needsLayer || l.locked)
+                            return;
+                          if (fallback) {
+                            for (const n of p.nodes) {
+                              if (n.data.layer === l.id)
+                                n.data.layer = fallback.id;
+                            }
                           }
                           p.layers = remaining;
                         })

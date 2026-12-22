@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import re
 import unittest
+from xml.etree import ElementTree
 from playwright.sync_api import expect, sync_playwright
 from mcp_smoke import Server, pages
 
@@ -87,7 +88,16 @@ class WorkspaceBrowserTests(unittest.TestCase):
         self.button("Tạo sơ đồ").click()
         tabs = p.locator('.page-tabs [role="tab"]')
         expect(tabs).to_have_count(2, timeout=12000)
-        tabs.last.click()
+        module = p.locator(".kind-module")
+        link = self.button("Mở trang Quy trình xe vào trạm")
+        expect(link).to_be_visible()
+        self.assertTrue(module.evaluate("""node => {
+          const link = node.querySelector('.drill').getBoundingClientRect();
+          const owner = node.querySelector('.node-owner').getBoundingClientRect();
+          return link.bottom <= owner.top || link.left >= owner.right;
+        }"""))
+        link.click()
+        expect(tabs.last).to_have_attribute("aria-selected", "true")
         self.page_menu("Nhân bản trang")
         expect(tabs).to_have_count(3)
         self.page_menu("Đổi tên trang")
@@ -220,6 +230,87 @@ class WorkspaceBrowserTests(unittest.TestCase):
         expect(p.locator(".shape-node")).to_have_count(1)
         self.assertEqual(len(json.loads(self.server.http("/api/diagrams/"+doc["id"])[1]["pagesJson"])), 2)
 
+    def test_vector_export_limits_content_to_the_visible_drawing(self):
+        p = self.page
+        data = pages()
+        first = data[0]
+        first["name"] = "Quản lý kho"
+        start = first["nodes"][0]
+        start["data"].update(label="Nhận <đơn> & xử lý", payload="LOCAL_PAYLOAD_ONLY")
+        first["layers"].append(dict(id="hidden", name="Hidden", visible=False, locked=False))
+        first["nodes"].append(dict(start, id="hidden-task", position=dict(x=4000, y=2000),
+            data=dict(start["data"], label="HIDDEN_LABEL", layer="hidden")))
+        first["nodes"].append(dict(start, id="result", position=dict(x=0, y=160),
+            data=dict(start["data"], shape="queue", label="Chuyển tiếp", endpoint="orders.q")))
+        first["edges"].extend([
+            dict(id="back", type="smoothstep", source="start", target="result",
+                 sourceHandle="left", targetHandle="left", label="Kiểm tra lần nữa"),
+            dict(id="private", source="start", target="hidden-task", label="HIDDEN_EDGE")])
+        doc = self.server.http("/api/diagrams", dict(title="Vùng xuất", pagesJson=json.dumps(data)))[1]
+        p.goto(self.server.url + "/?diagram=" + doc["id"])
+        expect(p.locator(".react-flow__edge-text")).to_have_text("Kiểm tra lần nữa")
+        p.locator(".shape-node").first.click()
+        owner = p.get_by_label("Phụ trách", exact=True)
+        sla = p.get_by_label("SLA hoặc chu kỳ", exact=True)
+        expect(owner).to_be_visible()
+        self.assertAlmostEqual(owner.bounding_box()["y"], sla.bounding_box()["y"], delta=1)
+        self.button("Xuất và nhập tệp").click()
+        with p.expect_download() as result:
+            self.item("SVG nền trong suốt").click()
+        content = Path(result.value.path()).read_bytes()
+        svg = ElementTree.fromstring(content)
+        ns = "{http://www.w3.org/2000/svg}"
+        self.assertEqual(svg.tag, ns + "svg")
+        self.assertEqual(svg.find(ns + "rect").get("fill"), "none")
+        self.assertLess(float(svg.get("width")), 600)
+        self.assertFalse(svg.findall(".//" + ns + "foreignObject"))
+        self.assertFalse(svg.findall(".//" + ns + "script"))
+        texts = [element.text for element in svg.iter(ns + "text")]
+        self.assertIn("Nhận <đơn> & xử lý", texts)
+        self.assertIn("orders.q", texts)
+        self.assertIn("Kiểm tra lần nữa", texts)
+        self.assertLess(float(svg.get("viewBox").split()[0]), -60)
+        for value in (b"HIDDEN_LABEL", b"HIDDEN_EDGE", b"LOCAL_PAYLOAD_ONLY", b"react-flow"):
+            self.assertNotIn(value, content)
+
+    def test_locked_layer_protects_connections_across_layers(self):
+        p = self.page
+        data = pages()
+        first = data[0]
+        start = first["nodes"][0]
+        first["layers"].append(dict(id="out", name="Đầu ra", visible=True, locked=True))
+        first["nodes"].append(dict(start, id="result", position=dict(x=0, y=200),
+            data=dict(start["data"], layer="out", label="Kết quả")))
+        first["edges"].append(dict(id="both", type="smoothstep", source="start", target="result",
+            sourceHandle="bottom", targetHandle="top"))
+        doc = self.server.http("/api/diagrams", dict(title="Khóa đường nối", pagesJson=json.dumps(data)))[1]
+        p.goto(self.server.url + "/?diagram=" + doc["id"])
+        path = p.locator(".react-flow__edge-path")
+        expect(path).to_have_count(1)
+        p.locator(".palette-tabs").get_by_role("button", name=re.compile("^Lớp")).click()
+        expect(p.locator(".layer-card .danger").first).to_be_disabled()
+        x, y = path.evaluate("""line => {
+          const middle = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM())
+          return [middle.x, middle.y]
+        }""")
+        p.mouse.dblclick(x, y)
+        expect(p.locator(".edge-popover")).to_have_count(0)
+        expect(self.button("Xóa kết nối")).to_be_disabled()
+        expect(self.button("Đảo chiều kết nối")).to_be_disabled()
+        p.keyboard.press("Delete")
+        expect(path).to_have_count(1)
+        p.mouse.click(x, y, button="right")
+        expect(self.item("Đường nối thuộc lớp đã khóa")).to_be_disabled()
+        p.keyboard.press("Escape")
+        p.get_by_title("Mở khóa lớp", exact=True).click()
+        expect(p.locator(".layer-card .danger").first).to_be_enabled()
+        p.mouse.click(x, y)
+        expect(self.button("Xóa kết nối")).to_be_enabled()
+        p.keyboard.press("Delete")
+        expect(path).to_have_count(0)
+        p.keyboard.press("Control+z")
+        expect(path).to_have_count(1)
+
     def test_offline_recovery_and_storage_quota(self):
         p = self.page
         doc = self.open_doc("Bản gốc")
@@ -251,6 +342,113 @@ class WorkspaceBrowserTests(unittest.TestCase):
             self.rename("Đã đồng bộ")
         self.saved()
         self.assertEqual(self.server.http(path)[1]["title"], "Đã đồng bộ")
+
+    def test_undo_while_save_pending_keeps_draft_until_confirmed(self):
+        p = self.page
+        doc = self.open_doc("Trước khi đổi tên")
+        path = "/api/diagrams/" + doc["id"]
+        held = []
+        def delay(route):
+            if route.request.method == "PUT" and not held:
+                held.append(route)
+            else:
+                route.continue_()
+        p.route("**"+path, delay)
+        with p.expect_request(lambda req: req.method=="PUT"):
+            self.rename("Tên tạm")
+        p.keyboard.press("Control+z")
+        expect(p.locator(".doc-title")).to_contain_text(doc["title"])
+        expect(p.locator(".save-status:visible")).to_have_attribute("data-status", "Saving", timeout=1200)
+        draft = p.evaluate("""id => {
+          const key = Object.keys(localStorage).find(k => k.endsWith(".draft." + id))
+          return key && JSON.parse(localStorage.getItem(key)).title
+        }""", doc["id"])
+        self.assertEqual(draft, doc["title"])
+        with p.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith(path)):
+            held[0].continue_()
+        self.saved()
+        self.assertEqual(self.server.http(path)[1]["title"], doc["title"])
+        p.reload()
+        expect(p.locator(".doc-title")).to_contain_text(doc["title"])
+        expect(p.get_by_role("dialog")).to_have_count(0)
+
+    def test_lost_save_response_does_not_drop_undo(self):
+        self.check_lost_response(False)
+
+    def test_lost_save_response_then_offline_preserves_undo_after_reconnect(self):
+        self.check_lost_response(True)
+
+    def check_lost_response(self, offline):
+        p = self.page
+        doc = self.open_doc("Tên cần giữ")
+        path = "/api/diagrams/" + doc["id"]
+        held = []
+        disconnected = False
+        def delay(route):
+            if disconnected:
+                route.abort("internetdisconnected")
+            elif route.request.method == "PUT" and not held:
+                held.append(route)
+            else:
+                route.continue_()
+        p.route("**"+path, delay)
+        with p.expect_request(lambda req: req.method=="PUT"):
+            self.rename("Đã ghi nhưng rớt mạng")
+        for _ in range(100):
+            if held: break
+            p.wait_for_timeout(20)
+        response = held[0].fetch()
+        self.assertEqual(response.status, 200)
+        p.keyboard.press("Control+z")
+        expect(p.locator(".doc-title")).to_contain_text(doc["title"])
+        disconnected = offline
+        held[0].abort("connectionreset")
+        if offline:
+            expect(p.locator(".save-status:visible")).to_have_attribute("data-status", "Saved locally")
+            expect(p.locator(".sync-warning")).to_be_visible()
+            self.assertEqual(self.server.http(path)[1]["title"], "Đã ghi nhưng rớt mạng")
+            disconnected = False
+            p.evaluate("window.dispatchEvent(new Event('online'))")
+        self.saved()
+        self.assertEqual(self.server.http(path)[1]["title"], doc["title"])
+        expect(p.locator(".doc-title")).to_contain_text(doc["title"])
+
+    def test_live_update_arriving_before_save_response_is_preserved(self):
+        p = self.page
+        received = []
+        def socket_opened(socket):
+            socket.on("framereceived", lambda data: received.append(data) if '"target":"Saved"' in str(data) else None)
+        p.on("websocket", socket_opened)
+        doc = self.open_doc("Trước khi chỉnh sửa")
+        path = "/api/diagrams/" + doc["id"]
+        held = []
+        def delay_response(route):
+            if route.request.method == "PUT":
+                held.append(route)
+            else:
+                route.continue_()
+        p.route("**"+path, delay_response)
+        with p.expect_request(lambda req: req.method=="PUT"):
+            self.rename("Đổi tên tại đây")
+        for _ in range(100):
+            if held: break
+            p.wait_for_timeout(20)
+        response = held[0].fetch()
+        self.assertEqual(response.status, 200)
+        latest = response.json()
+        changed = json.loads(latest["pagesJson"])
+        changed[0]["nodes"][0]["data"]["label"] = "Máy khác vừa sửa"
+        status, _ = self.server.http(path, dict(title=latest["title"], pagesJson=json.dumps(changed),
+                                     updatedAt=latest["updatedAt"]), method="PUT")
+        self.assertEqual(status, 200)
+        for _ in range(100):
+            if len(received) >= 2: break
+            p.wait_for_timeout(30)
+        self.assertEqual(len(received), 2)
+        held[0].fulfill(response=response)
+        self.saved()
+        expect(p.locator(".doc-title")).to_contain_text("Đổi tên tại đây")
+        expect(p.locator(".shape-node")).to_contain_text("Máy khác vừa sửa", timeout=2500)
 
     def test_server_merge_during_slow_save_and_overlapping_conflict(self):
         p = self.page

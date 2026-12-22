@@ -14,7 +14,7 @@ type Block = {
 };
 export type Preview = {
   nodes: Block[];
-  edges: { from: number; to: number }[];
+  edges: { from: number; to: number; side?: "left" | "right" }[];
 };
 
 export function PreviewCanvas({ page }: { page: Page }) {
@@ -128,15 +128,27 @@ export function pagePreview(page: Page): Preview {
       .map((edge) => ({
         from: index.get(edge.source)!,
         to: index.get(edge.target)!,
+        side:
+          edge.sourceHandle === edge.targetHandle &&
+          (edge.sourceHandle === "left" || edge.sourceHandle === "right")
+            ? edge.sourceHandle
+            : undefined,
       })),
   };
 }
 
-function wire(a: Block, b: Block) {
+function wire(a: Block, b: Block, side?: "left" | "right") {
   const x = a.x + a.w / 2,
     y = a.y + a.h / 2,
     xx = b.x + b.w / 2,
     yy = b.y + b.h / 2;
+  if (side) {
+    const outside =
+      side === "right"
+        ? Math.max(a.x + a.w, b.x + b.w) + 36
+        : Math.min(a.x, b.x) - 30;
+    return `M${x} ${y} H${outside} V${yy} H${xx}`;
+  }
   if (Math.abs(xx - x) < 12 || Math.abs(yy - y) < 12)
     return `M${x} ${y} L${xx} ${yy}`;
   if (a.shape === "decision") return `M${x} ${y} H${xx} V${yy}`;
@@ -161,12 +173,18 @@ export function DiagramPreview({
   const height = Math.max(1, ...nodes.map((n) => n.y + n.h - minY));
   // Do not turn a single node into a card-sized rectangle.
   const padding = Math.max(
-    12,
+    edges.some((edge) => edge.side) ? 40 : 12,
     Math.min(width, height) < 160 && !detailed ? 70 : 0,
   );
   function block(n: Block, i: number) {
     const shape = Object.hasOwn(colors, n.shape) ? n.shape : "process";
     const [fill, stroke] = colors[shape];
+    const labelWidth =
+      shape === "queue"
+        ? n.w * 0.71
+        : shape === "decision"
+          ? n.w * 0.78
+          : n.w - 28;
     return (
       <g key={i} transform={`translate(${n.x},${n.y})`}>
         <path
@@ -180,9 +198,18 @@ export function DiagramPreview({
         />
         {detailed && n.label && (
           <text
-            x={n.w / 2}
-            y={n.shape === "group" ? 25 : n.h / 2 + 4}
-            fontSize={Math.min(17, (n.w - 28) / (n.label.length * 0.58))}
+            x={shape === "queue" ? n.w * 0.435 : n.w / 2}
+            y={
+              shape === "group"
+                ? 25
+                : shape === "database"
+                  ? n.h * 0.65
+                  : n.h / 2 + 4
+            }
+            fontSize={Math.max(
+              1,
+              Math.min(17, labelWidth / (n.label.length * 0.58)),
+            )}
             fill="#25395b"
             textAnchor="middle"
             fontWeight="580"
@@ -205,10 +232,10 @@ export function DiagramPreview({
       ].join(" ")}
     >
       {nodes.map((n, i) => n.shape === "group" && block(n, i))}
-      {edges.map(({ from, to }, i) => (
+      {edges.map(({ from, to, side }, i) => (
         <path
           key={i}
-          d={wire(nodes[from], nodes[to])}
+          d={wire(nodes[from], nodes[to], side)}
           fill="none"
           stroke="#8096b5"
           strokeWidth={detailed ? 1.4 : 1.15}

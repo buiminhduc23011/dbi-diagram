@@ -155,6 +155,24 @@ export function accept(r: Remote, base = decode(r)) {
     persist(prefix() + "rev." + r.id, r.updatedAt);
   return base;
 }
+
+// A connection can fail after SQLite commits. Confirm that the server has
+// the attempted changes before retrying or rebasing a subsequent undo.
+export async function confirmWrite(sent: Doc) {
+  const { data: latest } = await api.get<Remote>(
+    "/" + encodeURIComponent(sent.id),
+  );
+  const known = revisions.get(sent.id);
+  if (known && latest.updatedAt === known.time) return;
+  const remote = decode(latest);
+  const combined = known ? mergeChanges(known.base, sent, remote) : sent;
+  if (
+    combined.title === remote.title &&
+    JSON.stringify(combined.pages) === JSON.stringify(remote.pages)
+  )
+    return latest;
+}
+
 export async function save(d: Doc) {
   const rev = revisions.get(d.id);
   const updatedAt = rev?.time ?? stored(prefix() + "rev." + d.id);
@@ -177,7 +195,9 @@ export async function save(d: Doc) {
   } catch (e) {
     if (!conflict(e) || !base) throw e;
     const latest = (await api.get<Remote>("/" + d.id)).data;
-    const merged = mergeChanges(base, d, decode(latest));
+    const remote = decode(latest);
+    const merged = mergeChanges(base, d, remote);
+    if (JSON.stringify(merged) === JSON.stringify(remote)) return latest;
     r = await api.put<Remote>("/" + d.id, {
       ...body,
       title: merged.title,

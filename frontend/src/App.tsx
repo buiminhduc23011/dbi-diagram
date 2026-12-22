@@ -95,6 +95,7 @@ import {
   darkFills,
   defaultLabels,
   applyEdgeSemantic,
+  isEdgeLocked,
   EDGE_SEMANTICS,
   parsePages,
   type Shape,
@@ -123,13 +124,7 @@ import { persist, stored } from "./api/storage";
 import { editor, prefix } from "./api/session";
 import { issues } from "./utils/flowValidator";
 import { fromMermaid } from "./utils/mermaidConverter";
-import {
-  accept,
-  createDiagram,
-  decode,
-  isSynced,
-  type Remote,
-} from "./api/diagramApi";
+import { createDiagram, isSynced, type Remote } from "./api/diagramApi";
 import { connect } from "./api/signalrClient";
 
 function applyDelta<T extends { id: string }>(
@@ -247,7 +242,7 @@ export default function App() {
       visitedNodes: [],
       visitedEdges: [],
     }),
-    { status, flush, writing } = useDocumentSave(s.doc),
+    { status, flush, receive } = useDocumentSave(s.doc),
     [settings, configure] = useState(() => {
       const defaults = { grid: 16, snap: true, dots: true, map: true };
       try {
@@ -446,25 +441,10 @@ export default function App() {
     let live = true;
     const id = s.doc.id;
     h.on("Saved", (r: Remote) => {
+      if (!live || r.id !== id || useFlowStore.getState().doc.id !== id) return;
       setPreview(null);
       if (!dragging.current) setDrag({});
-      const st = useFlowStore.getState();
-      if (!live || st.doc.id !== id || writing.current || !isSynced(st.doc))
-        return;
-      const d = decode(r);
-      accept(r, d);
-      if (JSON.stringify(st.doc) !== JSON.stringify(d)) {
-        useFlowStore.setState({
-          doc: d,
-          pageId: d.pages.some((p) => p.id === st.pageId)
-            ? st.pageId
-            : d.pages[0].id,
-          past: [],
-          future: [],
-          selected: [],
-          edgeId: null,
-        });
-      }
+      receive(r);
     });
     h.on("Cursor", (peer: string, page: string, x: number, y: number) =>
       setCursors((c) => ({ ...c, [peer]: { page, x, y, time: Date.now() } })),
@@ -543,7 +523,7 @@ export default function App() {
       setCursors({});
       setDrag({});
     };
-  }, [s.doc.id, flush, writing]);
+  }, [s.doc.id, flush, receive]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -675,7 +655,12 @@ export default function App() {
       page.nodes.push(n);
       if (connectFrom) {
         const src = page.nodes.find((o) => o.id === connectFrom.nodeId);
-        if (src) {
+        if (
+          src &&
+          page.layers.some(
+            (l) => l.id === src.data.layer && l.visible && !l.locked,
+          )
+        ) {
           const dx = n.position.x - src.position.x;
           const dy = n.position.y - src.position.y;
           const sh = connectFrom.handleId || "bottom";
@@ -1308,6 +1293,10 @@ export default function App() {
     clientX?: number,
     clientY?: number,
   ) => {
+    if (isEdgeLocked(p, edgeObj)) {
+      message.info("Mở khóa lớp của cả hai khối để sửa đường nối.");
+      return;
+    }
     const rect = canvas.current?.getBoundingClientRect();
     const x = Math.min(
       window.innerWidth - 260,
@@ -1333,7 +1322,7 @@ export default function App() {
     const targetId = edgeEdit.id;
     s.pageEdit((pg) => {
       const target = pg.edges.find((e) => e.id === targetId);
-      if (target) {
+      if (target && !isEdgeLocked(pg, target)) {
         target.label = value.trim();
         if (semantic) applyEdgeSemantic(target, semantic);
       }
@@ -1425,7 +1414,7 @@ export default function App() {
                 s.pageEdit((pg) => {
                   pg.nodes.find((v) => v.id === n.id)!.data.layer = l.id;
                 }),
-              l.locked,
+              l.locked || !l.visible,
             ),
             key: l.id,
           })),
@@ -1436,6 +1425,9 @@ export default function App() {
       ];
     }
     if (line) {
+      if (isEdgeLocked(p, line)) {
+        return [item("Đường nối thuộc lớp đã khóa", () => {}, true)];
+      }
       const change = (fn: (e: Edge) => void) =>
         s.pageEdit((pg) => fn(pg.edges.find((e) => e.id === line.id)!));
       const curMeta = (line.data ?? {}) as EdgeMeta;
@@ -1678,13 +1670,14 @@ export default function App() {
     s.selected.length === 1
       ? p.nodes.find((nd) => nd.id === s.selected[0])
       : undefined;
-  const lockedSelection =
-    s.selected.length > 0 &&
-    !p.nodes.some(
-      (n) =>
-        s.selected.includes(n.id) &&
-        p.layers.some((l) => l.id === n.data.layer && l.visible && !l.locked),
-    );
+  const lockedSelection = selectedEdge
+    ? isEdgeLocked(p, selectedEdge)
+    : s.selected.length > 0 &&
+      !p.nodes.some(
+        (n) =>
+          s.selected.includes(n.id) &&
+          p.layers.some((l) => l.id === n.data.layer && l.visible && !l.locked),
+      );
   const hasFlowShapes = p.nodes.some((n) => n.data.shape !== "group");
   const commands: Command[] = [
     {
@@ -2075,6 +2068,7 @@ export default function App() {
               }}
               onConnect={(c) => {
                 connectedOnDrop.current = true;
+                if (present || isEdgeLocked(p, c)) return;
                 s.pageEdit((pg) =>
                   pg.edges.push(
                     edge(

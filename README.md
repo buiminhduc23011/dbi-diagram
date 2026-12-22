@@ -4,6 +4,8 @@ Flow Studio is a multi-page flowchart editor built with ASP.NET Core 10, SQLite,
 
 [Ghi chú thiết kế, hướng dẫn sử dụng và kiểm thử bằng tiếng Việt](docs/ux-workspace.md)
 
+[Workspace](docs/screenshots/workspace.webp) · [Diagram editor](docs/screenshots/editor.webp) · [Mobile dark mode](docs/screenshots/mobile-dark.webp)
+
 ## Run locally
 
 Use a .NET SDK that can target .NET 10, the ASP.NET Core 10 runtime, and Node.js 22 or later. From the repository root, start the API in one terminal.
@@ -30,7 +32,9 @@ The editor autosaves and syncs changes across browsers signed in to the same acc
 
 In the editor, use `Ctrl K` or `⌘ K` to search visible blocks, metadata, protocols and endpoints across pages. Prefix a query with `>` to search commands. Double-click the canvas or press `/` to insert a block. Press `?` to see shortcuts. **Mô phỏng** lets you follow a path and choose decision branches. **Lịch sử phiên bản** saves named snapshots. Preview any snapshot before restoring all pages. Restoration saves a safety snapshot of the current state and supports undo.
 
-JSON preserves all pages, geometry, layers, metadata, and viewports. Importing JSON creates a new diagram. Importing a Mermaid file adds a new page. The Mermaid panel edits the current page and supports a subset of flowchart syntax with node declarations and directed, optionally labeled connections in TB, TD, or LR orientation. PNG and SVG export the visible layers on the active page.
+JSON preserves all pages, geometry, layers, metadata, and viewports. Importing JSON creates a new diagram. Importing a Mermaid file adds a new page. The Mermaid panel edits the current page and supports a subset of flowchart syntax with node declarations and directed, optionally labeled connections in TB, TD, or LR orientation.
+
+PNG and SVG export the visible layers on the active page with an optional transparent background. The SVG uses editable shapes, paths and text. PNG normally renders at 2×, scaling down for large pages to stay within browser canvas limits. Both omit hidden layers, their connections and internal JSON payloads. Check visible labels and endpoint addresses before sharing an image.
 
 ## Agent access through MCP
 

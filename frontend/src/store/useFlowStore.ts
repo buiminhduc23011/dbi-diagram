@@ -5,7 +5,7 @@ import {
   blank,
   example,
   fitNodeSize,
-
+  isEdgeLocked,
   type Doc,
   type Page,
 } from "../model";
@@ -112,18 +112,24 @@ export const current = () => {
   return s.doc.pages.find((p) => p.id === s.pageId)!;
 };
 export function removeSelection() {
-  const s = useFlowStore.getState(),
-    ids = s.selected.filter(
-      (id) =>
-        !current().layers.find(
-          (l) => l.id === current().nodes.find((n) => n.id === id)?.data.layer,
-        )?.locked,
-    );
+  const s = useFlowStore.getState();
+  const page = current();
+  const line = page.edges.find((e) => e.id === s.edgeId);
+  if (line && isEdgeLocked(page, line)) return;
+  const editable = new Set(
+    page.layers.filter((l) => l.visible && !l.locked).map((l) => l.id),
+  );
+  const selected = new Set(s.selected);
+  const ids = new Set(
+    page.nodes
+      .filter((n) => selected.has(n.id) && editable.has(n.data.layer))
+      .map((n) => n.id),
+  );
+  if (!line && !ids.size) return;
   s.pageEdit((p) => {
-    p.nodes = p.nodes.filter((n) => !ids.includes(n.id));
+    p.nodes = p.nodes.filter((n) => !ids.has(n.id));
     p.edges = p.edges.filter(
-      (e) =>
-        e.id !== s.edgeId && !ids.includes(e.source) && !ids.includes(e.target),
+      (e) => e.id !== s.edgeId && !ids.has(e.source) && !ids.has(e.target),
     );
   });
   s.select([]);

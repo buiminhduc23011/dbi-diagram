@@ -216,7 +216,8 @@ function buildTemplatePages(index: number): Page[] {
 
     const deny = node("terminal", "Trả lỗi 401", 16, 276);
 
-    const map = node("process", "Chuẩn hóa mã SKU", 246, 286);
+    const map = node("process", "Chuẩn hóa mã SKU", 214, 286);
+    map.width = 240;
     map.data.metadata = [{ key: "owner", value: "Integration Core" }];
 
     const call = node("api", "Gửi lệnh tới ERP đối tác", 236, 400);
@@ -304,7 +305,7 @@ function buildTemplatePages(index: number): Page[] {
     z2.data.endpoint = "Node-RED / OPC-UA Bridge";
 
     const z3 = node("group", "3. MES và ERP đối tác", 640, 0);
-    z3.width = 300;
+    z3.width = 356;
     z3.height = 500;
     z3.data.endpoint = "HTTPS / REST Zone";
 
@@ -324,25 +325,29 @@ function buildTemplatePages(index: number): Page[] {
     broker.data.protocol = "MQTT";
     broker.data.endpoint = "factory/line1/telemetry";
 
-    const mes = node("api", "MES nhận dữ liệu", 692, 84);
+    const mes = node("api", "MES nhận dữ liệu", 674, 84);
     mes.data.protocol = "POST";
     mes.data.endpoint = "/api/v1/telemetry";
 
-    const erp = node("external", "Đồng bộ với SAP ERP", 692, 252);
+    const erp = node("external", "Đồng bộ với SAP ERP", 674, 252);
     erp.data.protocol = "POST";
     erp.data.endpoint = "/sap/opu/odata/prod";
     erp.data.metadata = [{ key: "owner", value: "SAP Cloud" }];
 
-    const tsdb = node("database", "Kho dữ liệu TimescaleDB", 698, 392);
+    const tsdb = node("database", "Kho dữ liệu TimescaleDB", 680, 392);
     tsdb.data.endpoint = "metrics_hypertable";
 
+    const storageRoute = {
+      ...edge(mes.id, tsdb.id, "right", "right", "Ghi theo lô"),
+      pathOptions: { offset: 56 },
+    };
     p.nodes = [z1, z2, z3, plc, hmi, poll, broker, mes, erp, tsdb];
     p.edges = [
       edge(plc.id, poll.id, "right", "left", "Thanh ghi", undefined, "signal"),
       edge(hmi.id, broker.id, "right", "left", "Quét mã", undefined, "signal"),
       edge(poll.id, broker.id, "bottom", "top", "JSON Pub", undefined, "async"),
       edge(broker.id, mes.id, "right", "left", "MQTT TLS", undefined, "async"),
-      edge(mes.id, tsdb.id, "bottom", "top", "Ghi theo lô"),
+      storageRoute,
       edge(mes.id, erp.id, "bottom", "top", "Xác nhận", undefined, "success"),
     ];
     return [p];
@@ -411,7 +416,8 @@ function buildTemplatePages(index: number): Page[] {
   assign.data.protocol = "POST";
   assign.data.endpoint = "/api/v1/fleet/dispatch";
 
-  const subMod = node("module", "Điều xe vào trạm", 246, 266);
+  const subMod = node("module", "Điều xe vào trạm", 222, 266);
+  subMod.width = 224;
   subMod.data.linkedPage = sub.id;
   subMod.data.metadata = [{ key: "owner", value: "AGV Fleet" }];
 
@@ -455,7 +461,7 @@ function buildTemplatePages(index: number): Page[] {
     edge(b1.id, b2.id),
     edge(b2.id, b3.id),
     edge(b3.id, b4.id, "left", "top", "Có", undefined, "error"),
-    edge(b4.id, b2.id, "top", "left", "Thử lại"),
+    edge(b4.id, b2.id, "left", "left", "Thử lại"),
     edge(b3.id, b5.id, "right", "top", "Không", undefined, "success"),
     edge(b5.id, b6.id),
   ];
@@ -467,6 +473,15 @@ export function templatePages(index: number): Page[] {
   const pages = buildTemplatePages(index);
   // Templates set endpoints/protocols after creating nodes; grow the blocks so
   // the label plus endpoint never gets clipped by the default dimensions.
-  for (const page of pages) for (const n of page.nodes) fitNodeSize(n);
+  for (const page of pages) {
+    for (const n of page.nodes) {
+      if (n.data.shape === "group") continue;
+      // The authored coordinates describe the center lines of each branch.
+      // Preserve them when a translated title or endpoint widens a block.
+      const column = n.position.x + n.width! / 2;
+      fitNodeSize(n);
+      n.position.x = Math.round(column - n.width! / 2);
+    }
+  }
   return pages;
 }

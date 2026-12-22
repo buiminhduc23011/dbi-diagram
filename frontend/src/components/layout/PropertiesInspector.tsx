@@ -37,6 +37,7 @@ import {
   PROTOCOL_OPTIONS,
   EDGE_SEMANTICS,
   applyEdgeSemantic,
+  isEdgeLocked,
   fitNodeSize,
   type Shape,
   type Page,
@@ -205,11 +206,13 @@ export default function PropertiesInspector({
   const n = selectedNodes.length === 1 ? selectedNodes[0] : undefined;
   const e = page.edges.find((ed) => ed.id === s.edgeId);
 
-  const locked = isMulti
-    ? selectedNodes.every(
-        (nd) => page.layers.find((l) => l.id === nd.data.layer)?.locked,
-      )
-    : page.layers.find((l) => l.id === n?.data.layer)?.locked;
+  const locked = e
+    ? isEdgeLocked(page, e)
+    : isMulti
+      ? selectedNodes.every(
+          (nd) => page.layers.find((l) => l.id === nd.data.layer)?.locked,
+        )
+      : page.layers.find((l) => l.id === n?.data.layer)?.locked;
 
   const update = (fn: (node: FNode) => void) =>
     s.pageEdit((p) => {
@@ -257,11 +260,11 @@ export default function PropertiesInspector({
   const changeEdge = (patch: object) =>
     s.pageEdit((p) => {
       const target = p.edges.find((a) => a.id === e?.id);
-      if (target) Object.assign(target, patch);
+      if (target && !isEdgeLocked(p, target)) Object.assign(target, patch);
     });
 
   const reverseEdge = () => {
-    if (!e) return;
+    if (!e || locked) return;
     s.pageEdit((p) => {
       const target = p.edges.find((a) => a.id === e.id);
       if (!target) return;
@@ -453,6 +456,7 @@ export default function PropertiesInspector({
               <button
                 type="button"
                 aria-label="Đảo chiều kết nối"
+                disabled={!!locked}
                 onClick={reverseEdge}
               >
                 <ArrowLeftRight size={14} />
@@ -463,6 +467,7 @@ export default function PropertiesInspector({
                 type="button"
                 className="danger"
                 aria-label="Xóa kết nối"
+                disabled={!!locked}
                 onClick={removeSelection}
               >
                 <Trash2 size={14} />
@@ -528,7 +533,11 @@ export default function PropertiesInspector({
                   max={64}
                   value={selectedNodes[0].data.fontSize}
                   onChange={(v) =>
-                    v && updateSelected((nd) => (nd.data.fontSize = v))
+                    v &&
+                    updateSelected((nd) => {
+                      nd.data.fontSize = v;
+                      fitNodeSize(nd);
+                    })
                   }
                 />
               </div>
@@ -542,6 +551,7 @@ export default function PropertiesInspector({
                 options={page.layers.map((l) => ({
                   value: l.id,
                   label: l.name,
+                  disabled: l.locked || !l.visible,
                 }))}
                 onChange={(layer) =>
                   updateSelected((nd) => (nd.data.layer = layer))
@@ -613,7 +623,12 @@ export default function PropertiesInspector({
                     options={s.doc.pages
                       .filter((p) => p.id !== page.id)
                       .map((p) => ({ label: p.name, value: p.id }))}
-                    onChange={(v) => data({ linkedPage: v })}
+                    onChange={(v) =>
+                      update((target) => {
+                        target.data.linkedPage = v;
+                        fitNodeSize(target);
+                      })
+                    }
                   />
                 </Form.Item>
               )}
@@ -867,6 +882,7 @@ export default function PropertiesInspector({
                 options={page.layers.map((l) => ({
                   value: l.id,
                   label: l.name,
+                  disabled: l.locked || !l.visible,
                 }))}
                 onChange={(layer) => data({ layer })}
               />
@@ -931,6 +947,10 @@ export default function PropertiesInspector({
               </Form.List>
             </Section>
           </>
+        ) : e && locked ? (
+          <p className="locked-note">
+            <Lock size={14} /> Mở khóa lớp của cả hai khối để sửa đường nối.
+          </p>
         ) : e ? (
           <>
             <Section title="Tín hiệu và kết nối API">

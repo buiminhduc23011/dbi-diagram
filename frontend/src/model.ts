@@ -208,6 +208,18 @@ export type Page = {
   viewport: Viewport;
 };
 
+/** A connection is editable only while both endpoints can be edited. */
+export function isEdgeLocked(
+  page: Page,
+  edge: Pick<Edge, "source" | "target">,
+) {
+  return [edge.source, edge.target].some((id) => {
+    const node = page.nodes.find((n) => n.id === id);
+    const layer = page.layers.find((l) => l.id === node?.data.layer);
+    return !layer?.visible || layer.locked;
+  });
+}
+
 export type Doc = {
   projectId?: string;
   projectName?: string;
@@ -289,23 +301,33 @@ export function fitNodeSize(target: FNode): void {
 
   const charW = fontSize * 0.58;
   const lineH = Math.ceil(fontSize * 1.32);
-  const padX =
-    shape === "decision"
-      ? 72
-      : shape === "event" || shape === "io"
-        ? 58
-        : shape === "terminal" || shape === "module" || shape === "delay"
-          ? 52
-          : 44;
+  // The drum on a queue occupies a percentage of the whole block. Keep the
+  // same 71% label area here and in the rendered node, including its icon.
+  const labelRatio = shape === "queue" ? 0.71 : 1;
+  const padX = {
+    decision: 72,
+    event: 58,
+    io: 58,
+    terminal: 62,
+    module: 66,
+    delay: 52,
+    queue: 22,
+    api: 50,
+    process: 50,
+    machine: 50,
+    database: 50,
+    external: 50,
+  }[shape];
   const extraSubtitleH = endpoint?.trim() ? 19 : 0;
+  const linkHeight = shape === "module" && target.data.linkedPage ? 22 : 0;
   const padY =
     (shape === "decision"
       ? 48
-      : shape === "database"
-        ? 34
-        : shape === "api" || shape === "machine" || shape === "external"
-          ? 28
-          : 22) + extraSubtitleH;
+      : shape === "api" || shape === "machine" || shape === "external"
+        ? 28
+        : 22) +
+    extraSubtitleH +
+    linkHeight;
 
   const paragraphs = text.split(/\r?\n/);
   const subLen = endpoint?.trim()
@@ -315,14 +337,14 @@ export function fitNodeSize(target: FNode): void {
   const maxAutoW = shape === "decision" ? 290 : 276;
 
   let nextW = curW;
-  const singleLineW = Math.ceil(longestLen * charW + padX);
+  const singleLineW = Math.ceil((longestLen * charW + padX) / labelRatio);
   if (singleLineW > curW) {
     nextW = Math.min(Math.max(curW, maxAutoW), singleLineW);
   }
 
   const usableW = Math.max(
     48,
-    shape === "decision" ? nextW * 0.54 : nextW - padX,
+    shape === "decision" ? nextW * 0.54 : nextW * labelRatio - padX,
   );
   const charsPerLine = Math.max(4, Math.floor(usableW / charW));
 
@@ -359,7 +381,9 @@ export function fitNodeSize(target: FNode): void {
   const neededH =
     shape === "decision"
       ? Math.ceil(totalLines * lineH * 1.45 + padY)
-      : Math.ceil(totalLines * lineH + padY);
+      : shape === "database"
+        ? Math.ceil((totalLines * lineH + extraSubtitleH + 6) / 0.61)
+        : Math.ceil(totalLines * lineH + padY);
 
   target.width = Math.max(baseW, Math.round(nextW));
   target.height = Math.max(baseH, curH, Math.round(neededH));
