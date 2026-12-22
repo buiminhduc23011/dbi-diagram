@@ -150,6 +150,8 @@ public static class AuthEndpoints
             return Results.Ok(new { token = value });
         });
         tokens.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal p, AppDbContext db) => await db.PersonalTokens.Where(t => t.Id == id && t.UserId == p.UserId()).ExecuteDeleteAsync() > 0 ? Results.NoContent() : Results.NotFound());
+        api.MapGet("/providers", async (IAuthenticationSchemeProvider schemes) =>
+            new { google = await schemes.GetSchemeAsync("Google") != null });
         api.MapGet("/google/login", async (string? returnUrl, IAuthenticationSchemeProvider schemes) =>
             await schemes.GetSchemeAsync("Google") == null ? Results.Redirect("/login?error=google_unconfigured") :
             Results.Challenge(new AuthenticationProperties { RedirectUri = (app.Configuration["Auth:FrontendBaseUrl"] ?? "").TrimEnd('/') + LocalPath(returnUrl) }, ["Google"]));

@@ -6,14 +6,16 @@ import {
   type ReactNode,
 } from "react";
 import { ConfigProvider, theme } from "antd";
+import viVN from "antd/locale/vi_VN";
 import { antdTheme } from "./antdTheme";
+import { persist, stored } from "../api/storage";
 
 const ThemeContext = createContext({ dark: false, toggle: () => {} });
 export const useTheme = () => useContext(ThemeContext);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [dark, setDark] = useState(() => {
-    const saved = localStorage.getItem("flow.theme");
+    const saved = stored("flow.theme");
     return saved
       ? saved === "dark"
       : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -22,12 +24,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   const toggle = () => {
-    localStorage.setItem("flow.theme", dark ? "light" : "dark");
-    setDark(!dark);
+    persist("flow.theme", dark ? "light" : "dark");
+    setDark((value) => !value);
   };
   return (
     <ThemeContext.Provider value={{ dark, toggle }}>
       <ConfigProvider
+        locale={viVN}
         theme={{
           ...antdTheme,
           algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
@@ -40,6 +43,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
                   colorBorder: "#374b63",
                   colorText: "#edf3fb",
                   colorTextSecondary: "#bdcadb",
+                  colorLink: "#91bcff",
+                  colorTextPlaceholder: "#9db1cb",
                 }
               : {}),
           },

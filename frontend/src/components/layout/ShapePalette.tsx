@@ -30,21 +30,22 @@ import {
 } from "../../model";
 import { useFlowStore } from "../../store/useFlowStore";
 import { ShapeSvg } from "../nodes/shapeSvgs";
+import { matchWords } from "../../utils/text";
 
 const shapeHints: Record<Shape, string> = {
-  terminal: "Start trigger or completion point of a flow",
-  process: "Internal processing step, worker task, or calculation",
-  decision: "Conditional gateway / branch (Yes/No, 200/500, Pass/NG)",
-  delay: "Timer, PLC dwell time, polling interval, or retry backoff",
-  machine: "PLC controller, CNC machine, robot arm, vision camera, or station",
-  io: "Hardware sensor read, register write, barcode scan, or HMI I/O",
-  api: "HTTP REST / gRPC / SOAP API request & response endpoint",
-  event: "Incoming Webhook, MQTT event, callback, or PLC fault interrupt",
-  queue: "Message broker, Kafka/RabbitMQ/MQTT topic, or buffer queue",
-  database: "SQL database, historian, Redis cache, or persistent storage",
-  external: "3rd-party partner system, ERP (SAP), bank gateway, or vendor cloud",
-  module: "Reusable sub-flow module (supports drill-down to another page)",
-  group: "System zone, network boundary, or cross-team/machine swimlane",
+  terminal: "Điểm bắt đầu hoặc kết thúc của luồng",
+  process: "Bước xử lý, tác vụ hoặc phép tính",
+  decision: "Rẽ nhánh theo điều kiện, kết quả hoặc mã phản hồi",
+  delay: "Bộ đếm thời gian, khoảng chờ PLC hoặc thời gian thử lại",
+  machine: "PLC, máy CNC, cánh tay robot hoặc camera",
+  io: "Đọc cảm biến, ghi thanh ghi, quét mã hoặc tín hiệu HMI",
+  api: "Gửi yêu cầu hoặc nhận phản hồi HTTP, REST, gRPC, SOAP",
+  event: "Webhook, sự kiện MQTT, callback hoặc cảnh báo PLC",
+  queue: "Hàng đợi, Kafka, RabbitMQ hoặc chủ đề MQTT",
+  database: "Cơ sở dữ liệu SQL, bộ nhớ đệm Redis hoặc kho lưu trữ",
+  external: "Hệ thống ERP, cổng thanh toán hoặc dịch vụ đối tác",
+  module: "Luồng tái sử dụng có thể liên kết đến trang khác",
+  group: "Nhóm khối theo hệ thống, mạng hoặc bộ phận",
 };
 
 const CATEGORIES: ("all" | ShapeCategory)[] = [
@@ -56,11 +57,11 @@ const CATEGORIES: ("all" | ShapeCategory)[] = [
 ];
 
 const SHORT_CAT_LABELS: Record<"all" | ShapeCategory, string> = {
-  all: "All",
-  machine: "OT/PLC",
-  api: "API/IT",
+  all: "Tất cả",
+  machine: "PLC",
+  api: "API",
   logic: "Logic",
-  architecture: "Zones",
+  architecture: "Vùng",
 };
 
 export default function ShapePalette({
@@ -77,43 +78,50 @@ export default function ShapePalette({
   const [tab, setTab] = useState("Shapes");
   const [query, search] = useState("");
   const [cat, setCat] = useState<"all" | ShapeCategory>("all");
-  const [collapsed, setCollapsed] = useState<Partial<Record<ShapeCategory, boolean>>>({});
+  const [collapsed, setCollapsed] = useState<
+    Partial<Record<ShapeCategory, boolean>>
+  >({});
   const s = useFlowStore();
 
   const toggleGroup = (grp: ShapeCategory) =>
     setCollapsed((prev) => ({ ...prev, [grp]: !prev[grp] }));
 
-  const q = query.trim().toLowerCase();
+  const match = matchWords(query);
   const matches = shapes.filter((k) => {
     if (cat !== "all" && shapeCategory[k] !== cat) return false;
-    if (!q) return true;
-    const hay = `${names[k]} ${shapeKeywords[k]} ${shapeHints[k]}`.toLowerCase();
-    return q.split(/\s+/).every((w) => hay.includes(w));
+    return match(`${names[k]} ${shapeKeywords[k]} ${shapeHints[k]}`);
   });
 
   const orderedGroups: ShapeCategory[] =
     cat === "all" ? ["logic", "machine", "api", "architecture"] : [cat];
 
   return (
-    <Layout.Sider width={256} theme="light" className="palette">
+    <Layout.Sider
+      width={256}
+      theme="light"
+      className="palette"
+      aria-label="Thư viện khối"
+    >
       <div className="pane-heading">
-        <span className="pane-title">Components</span>
+        <span role="heading" aria-level={2} className="pane-title">
+          Thư viện
+        </span>
         <div className="pane-heading-actions">
-          <Tooltip title="Automation & API Templates">
+          <Tooltip title="Mẫu tự động hóa và API">
             <button
               type="button"
               className="pane-pill-btn"
-              aria-label="Templates"
+              aria-label="Mẫu"
               onClick={onTemplates}
             >
               <LayoutTemplate size={13} />
-              <span>Templates</span>
+              <span>Mẫu</span>
             </button>
           </Tooltip>
-          <Tooltip title="Collapse library">
+          <Tooltip title="Thu thư viện">
             <button
               type="button"
-              aria-label="Collapse library"
+              aria-label="Thu thư viện"
               onClick={onCollapse}
             >
               <PanelLeftClose size={16} />
@@ -133,7 +141,7 @@ export default function ShapePalette({
               onClick={() => setTab(name)}
             >
               <I size={14} />
-              {name === "Shapes" ? "Blocks" : "Layers"}
+              {name === "Shapes" ? "Khối" : "Lớp"}
               {name === "Layers" && (
                 <span className="tab-count">{page.layers.length}</span>
               )}
@@ -146,13 +154,13 @@ export default function ShapePalette({
           <div className="palette-controls">
             <Input
               prefix={<Search size={13} />}
-              aria-label="Filter blocks"
-              placeholder="Filter blocks, PLC, API…"
+              aria-label="Lọc khối"
+              placeholder="Tìm khối, PLC, API…"
               value={query}
               onChange={(e) => search(e.target.value)}
               allowClear
             />
-            <div className="cat-pills" role="tablist" aria-label="Block categories">
+            <div className="cat-pills" role="tablist" aria-label="Nhóm khối">
               {CATEGORIES.map((c) => (
                 <button
                   key={c}
@@ -170,9 +178,11 @@ export default function ShapePalette({
 
           <div className="palette-content">
             {orderedGroups.map((grp) => {
-              const groupShapes = matches.filter((k) => shapeCategory[k] === grp);
+              const groupShapes = matches.filter(
+                (k) => shapeCategory[k] === grp,
+              );
               if (!groupShapes.length) return null;
-              const isOpen = q.length > 0 || !collapsed[grp];
+              const isOpen = query.trim().length > 0 || !collapsed[grp];
               return (
                 <div
                   key={grp}
@@ -228,7 +238,7 @@ export default function ShapePalette({
 
             {matches.length === 0 && (
               <div className="palette-empty" role="status">
-                <p>No blocks match "{query.trim()}"</p>
+                <p>Không có khối khớp với "{query.trim()}"</p>
                 <button
                   type="button"
                   className="palette-reset-btn"
@@ -237,7 +247,7 @@ export default function ShapePalette({
                     setCat("all");
                   }}
                 >
-                  Clear filter
+                  Xóa bộ lọc
                 </button>
               </div>
             )}
@@ -246,32 +256,32 @@ export default function ShapePalette({
           <div className="palette-footer">
             <MousePointer2 size={12} />
             <span>
-              Click, drag, or press <kbd>Tab</kbd>
+              Nhấn, kéo thả hoặc bấm <kbd>/</kbd>
             </span>
           </div>
         </>
       ) : (
         <div className="palette-content">
-          <h4 className="section-kicker">
-            <span>Page layers</span>
+          <h3 className="section-kicker">
+            <span>Lớp trên trang</span>
             <button
               type="button"
               className="add-layer-btn"
-              title="Add layer"
+              title="Thêm lớp"
               onClick={() =>
                 s.pageEdit((p) =>
                   p.layers.push({
                     id: uid(),
-                    name: "Layer " + (p.layers.length + 1),
+                    name: "Lớp " + (p.layers.length + 1),
                     visible: true,
                     locked: false,
                   }),
                 )
               }
             >
-              <Plus size={14} /> Add
+              <Plus size={14} /> Thêm
             </button>
-          </h4>
+          </h3>
           {page.layers.map((l) => {
             const count = page.nodes.filter(
               (n) => n.data.layer === l.id,
@@ -289,7 +299,7 @@ export default function ShapePalette({
                   <Input
                     size="small"
                     value={l.name}
-                    aria-label="Layer name"
+                    aria-label="Tên lớp"
                     onChange={(e) =>
                       s.pageEdit((p) => {
                         p.layers.find((x) => x.id === l.id)!.name =
@@ -297,7 +307,7 @@ export default function ShapePalette({
                       })
                     }
                   />
-                  <span className="layer-count" title={`${count} shapes`}>
+                  <span className="layer-count" title={`${count} khối`}>
                     {count}
                   </span>
                   {(["visible", "locked"] as const).map((k) => (
@@ -312,17 +322,18 @@ export default function ShapePalette({
                       title={
                         k === "visible"
                           ? l.visible
-                            ? "Hide layer"
-                            : "Show layer"
+                            ? "Ẩn lớp"
+                            : "Hiện lớp"
                           : l.locked
-                            ? "Unlock layer"
-                            : "Lock layer"
+                            ? "Mở khóa lớp"
+                            : "Khóa lớp"
                       }
-                      onClick={() =>
+                      onClick={() => {
                         s.pageEdit((p) => {
                           p.layers.find((x) => x.id === l.id)![k] = !l[k];
-                        })
-                      }
+                        });
+                        if (k === "visible" && l.visible) s.select([]);
+                      }}
                     >
                       {k === "visible" ? (
                         l.visible ? (
@@ -341,7 +352,8 @@ export default function ShapePalette({
                     <button
                       type="button"
                       className="layer-icon danger"
-                      title="Delete layer (moves shapes to default layer)"
+                      title="Xóa lớp và chuyển khối sang lớp còn lại"
+                      disabled={l.locked}
                       onClick={() =>
                         s.pageEdit((p) => {
                           const remaining = p.layers.filter(
@@ -365,15 +377,21 @@ export default function ShapePalette({
                     size="small"
                     block
                     className="layer-assign-btn"
+                    disabled={l.locked || !l.visible}
                     onClick={() =>
                       s.pageEdit((p) =>
                         p.nodes
-                          .filter((n) => s.selected.includes(n.id))
+                          .filter(
+                            (n) =>
+                              s.selected.includes(n.id) &&
+                              !p.layers.find((x) => x.id === n.data.layer)
+                                ?.locked,
+                          )
                           .forEach((n) => (n.data.layer = l.id)),
                       )
                     }
                   >
-                    Move {s.selected.length} selected here
+                    Chuyển {s.selected.length} khối đến đây
                   </Button>
                 )}
               </div>

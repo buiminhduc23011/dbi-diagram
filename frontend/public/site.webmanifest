@@ -1,7 +1,7 @@
 {
-  "name": "Flow Studio · Diagram workspace",
+  "name": "Flow Studio · Không gian sơ đồ",
   "short_name": "Flow Studio",
-  "description": "Multi-page flowchart and diagram workspace.",
+  "description": "Vẽ, kiểm tra và mô phỏng sơ đồ tự động hóa, PLC và API.",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#ffffff",

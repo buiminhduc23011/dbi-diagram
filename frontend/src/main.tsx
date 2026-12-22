@@ -1,16 +1,10 @@
 import ReactDOM from "react-dom/client";
 import { App as AntApp, Result, Button } from "antd";
-import { ReactFlowProvider } from "@xyflow/react";
+import "@fontsource-variable/inter/wght.css";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
 import { ThemeProvider } from "./theme/useTheme";
-import App from "./App";
-import { read } from "./api/diagramApi";
-import { useFlowStore } from "./store/useFlowStore";
-import { Login, Projects } from "./Workspace";
-import { Admin } from "./Admin";
 import { http, identify, user } from "./api/session";
-import { connect } from "./api/signalrClient";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 function render(view: React.ReactNode) {
@@ -23,6 +17,7 @@ function render(view: React.ReactNode) {
 async function start() {
   const path = location.pathname;
   if (path === "/login") {
+    const { Login } = await import("./Login");
     render(<Login />);
     return;
   }
@@ -46,27 +41,62 @@ async function start() {
     new URLSearchParams(location.search).get("diagram") ||
     path.match(/^\/editor\/([^/]+)$/)?.[1];
   if (id) {
+    const [
+      { ReactFlowProvider },
+      { default: App },
+      { useFlowStore },
+      { read },
+    ] = await Promise.all([
+      import("@xyflow/react"),
+      import("./App"),
+      import("./store/useFlowStore"),
+      import("./api/diagramApi"),
+    ]);
     try {
       useFlowStore.getState().open(await read(id));
+      const page = new URLSearchParams(location.search).get("page");
+      if (page) useFlowStore.getState().switchPage(page);
       render(
         <ReactFlowProvider>
           <App />
         </ReactFlowProvider>,
       );
-    } catch {
+    } catch (e: any) {
       render(
         <Result
-          status="404"
+          status={e.response?.status === 404 ? "404" : "warning"}
           title="Không thể mở sơ đồ"
-          extra={<Button href="/projects">Về dự án</Button>}
+          subTitle={
+            e.response?.status === 404
+              ? "Sơ đồ không tồn tại hoặc bạn không có quyền truy cập."
+              : "Kiểm tra kết nối và thử lại. Dữ liệu chưa bị thay đổi."
+          }
+          extra={[
+            <Button
+              key="retry"
+              type="primary"
+              onClick={() => location.reload()}
+            >
+              Thử lại
+            </Button>,
+            <Button key="back" href="/projects">
+              Về dự án
+            </Button>,
+          ]}
         />,
       );
     }
     return;
   }
+  if (path === "/") {
+    location.replace("/projects");
+    return;
+  }
+  const { connect } = await import("./api/signalrClient");
   const hub = connect();
   void hub.start().catch(() => {});
-  if (path === "/admin")
+  if (path === "/admin") {
+    const { Admin } = await import("./Admin");
     render(
       user.role === "Admin" ? (
         <Admin />
@@ -78,10 +108,10 @@ async function start() {
         />
       ),
     );
-  else if (path === "/") location.replace("/projects");
-  else if (/^\/projects(?:\/[^/]+)?\/?$/.test(path))
+  } else if (/^\/projects(?:\/[^/]+)?\/?$/.test(path)) {
+    const { Projects } = await import("./Projects");
     render(<Projects id={path.split("/")[2]} />);
-  else
+  } else
     render(
       <Result
         status="404"
@@ -93,4 +123,17 @@ async function start() {
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
-void start();
+void start().catch(() =>
+  render(
+    <Result
+      status="warning"
+      title="Không tải được ứng dụng"
+      subTitle="Kiểm tra kết nối hoặc tải lại để mở phiên bản mới nhất."
+      extra={
+        <Button type="primary" onClick={() => location.reload()}>
+          Tải lại
+        </Button>
+      }
+    />,
+  ),
+);

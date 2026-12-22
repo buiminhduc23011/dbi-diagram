@@ -20,6 +20,32 @@ import {
 } from "antd";
 import { Bar, when } from "./Workspace";
 import { http, user, type User } from "./api/session";
+import {
+  ArrowLeft,
+  Folder,
+  ShieldBan,
+  Users,
+  UserCheck,
+  Workflow,
+} from "lucide-react";
+const statusNames: Record<string, string> = {
+  Active: "Đang hoạt động",
+  Blocked: "Đã chặn",
+};
+const activityNames: Record<string, string> = {
+  BLOCK_USER: "Chặn tài khoản",
+  UNBLOCK_USER: "Mở chặn tài khoản",
+  DELETE_USER: "Xóa tài khoản",
+  UNBLOCK_EMAIL: "Gỡ cấm email",
+  CHANGE_PASSWORD: "Đổi mật khẩu",
+};
+const metrics = [
+  ["users", "Tài khoản", Users],
+  ["active", "Đang hoạt động", UserCheck],
+  ["blocked", "Đã chặn", ShieldBan],
+  ["projects", "Dự án", Folder],
+  ["diagrams", "Sơ đồ", Workflow],
+] as const;
 type Row = User & {
   projectCount: number;
   diagramCount: number;
@@ -37,6 +63,9 @@ export function Admin() {
     [rows, setRows] = useState<any[]>([]),
     [stats, setStats] = useState<Record<string, number>>({}),
     [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
   const [action, setAction] = useState(""),
     [target, setTarget] = useState<Row>(),
     [reason, setReason] = useState(""),
@@ -45,17 +74,30 @@ export function Admin() {
     [revision, refresh] = useState(0);
   const [form] = Form.useForm();
   useEffect(() => {
-    let live = true;
+    document.title = "Quản trị hệ thống · Flow Studio";
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(1);
+      setQ(search.trim());
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
     Promise.all([
-      http.get("/admin/stats"),
+      http.get("/admin/stats", { signal }),
       tab === "password"
         ? null
         : http.get("/admin/" + tab, {
             params: { q: q || undefined, status, page, pageSize: 20 },
+            signal,
           }),
     ])
       .then(([s, r]) => {
-        if (live) {
+        if (!signal.aborted) {
           setStats(s.data);
           setRows(r?.data.items || r?.data || []);
           setTotal(r?.data.total || 0);
@@ -63,19 +105,28 @@ export function Admin() {
         }
       })
       .catch(() => {
-        if (live) setError("Không tải được dữ liệu quản trị.");
+        if (!signal.aborted) setError("Không tải được dữ liệu quản trị.");
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
       });
-    return () => {
-      live = false;
-    };
+    return () => controller.abort();
   }, [tab, q, status, page, revision]);
   async function run(fn: () => Promise<unknown>) {
+    if (busy) return;
+    setBusy(true);
     try {
       await fn();
       refresh((n) => n + 1);
       message.success("Đã cập nhật");
     } catch {
-      message.error("Thao tác thất bại. Vui lòng kiểm tra lại.");
+      message.error(
+        tab === "password"
+          ? "Không đổi được mật khẩu. Hãy kiểm tra mật khẩu hiện tại."
+          : "Thao tác thất bại. Vui lòng kiểm tra lại.",
+      );
+    } finally {
+      setBusy(false);
     }
   }
   function choose(r: Row, a: string) {
@@ -105,7 +156,9 @@ export function Admin() {
           {
             title: "Vai trò",
             dataIndex: "role",
-            render: (v: string) => <Tag>{v}</Tag>,
+            render: (v: string) => (
+              <Tag>{v === "Admin" ? "Quản trị viên" : "Thành viên"}</Tag>
+            ),
           },
           {
             title: "Trạng thái",
@@ -113,7 +166,7 @@ export function Admin() {
               <Tooltip title={r.blockedReason}>
                 <Badge
                   status={r.status === "Active" ? "success" : "error"}
-                  text={r.status}
+                  text={statusNames[r.status] ?? r.status}
                 />
               </Tooltip>
             ),
@@ -178,7 +231,11 @@ export function Admin() {
         : [
             { title: "Thời gian", dataIndex: "createdAt", render: when },
             { title: "Quản trị viên", dataIndex: "adminName" },
-            { title: "Hành động", dataIndex: "action" },
+            {
+              title: "Hành động",
+              dataIndex: "action",
+              render: (v: string) => activityNames[v] ?? v,
+            },
             {
               title: "Tài khoản",
               render: (_: unknown, r: any) => r.targetEmail || r.targetUserId,
@@ -189,43 +246,59 @@ export function Admin() {
     <main className="workspace-screen">
       <Bar />
       <section className="admin-content">
+        <a className="admin-back" href="/projects">
+          <ArrowLeft size={14} /> Về dự án
+        </a>
         <h1>Quản trị hệ thống</h1>
         <div className="stats-grid">
-          {Object.entries({
-            users: "Tài khoản",
-            active: "Đang hoạt động",
-            blocked: "Đang bị chặn",
-            projects: "Dự án",
-            diagrams: "Sơ đồ",
-          }).map(([k, title]) => (
-            <Card key={k}>
-              <Statistic title={title} value={stats[k] ?? 0} />
+          {metrics.map(([k, title, Icon]) => (
+            <Card key={k} className={"metric metric-" + k}>
+              <Statistic title={title} value={stats[k] ?? "—"} />
+              <span>
+                <Icon size={19} />
+              </span>
             </Card>
           ))}
         </div>
-        {error && <Alert message={error} type="error" />}
+        {error && (
+          <Alert
+            message={error}
+            type="error"
+            action={
+              <Button onClick={() => refresh((n) => n + 1)}>Thử lại</Button>
+            }
+          />
+        )}
         <Tabs
           activeKey={tab}
           onChange={(k) => {
             setTab(k);
             setPage(1);
             setRows([]);
+            setSearch("");
+            setQ("");
+            setStatus(undefined);
+            form.resetFields();
           }}
           items={[
             ["users", "Tài khoản"],
             ["blocked-emails", "Email bị cấm"],
             ["audit-logs", "Nhật ký quản trị"],
-            ["password", "Bảo mật Admin"],
+            ["password", "Đổi mật khẩu"],
           ].map(([key, label]) => ({ key, label }))}
         />
         {tab === "password" ? (
           <Form
             form={form}
             layout="vertical"
-            style={{ maxWidth: 400 }}
-            onFinish={(v) =>
+            className="password-card"
+            disabled={busy}
+            onFinish={({ currentPassword, newPassword }) =>
               void run(async () => {
-                await http.post("/auth/admin/change-password", v);
+                await http.post("/auth/admin/change-password", {
+                  currentPassword,
+                  newPassword,
+                });
                 form.resetFields();
               })
             }
@@ -238,39 +311,80 @@ export function Admin() {
                 key={n}
                 name={n}
                 label={label}
-                rules={[{ required: true }]}
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: "Vui lòng nhập mật khẩu.",
+                  },
+                ]}
               >
-                <Input.Password />
+                <Input.Password
+                  autoComplete={
+                    n === "newPassword" ? "new-password" : "current-password"
+                  }
+                />
               </Form.Item>
             ))}
-            <Button type="primary" htmlType="submit">
+            <Form.Item
+              name="confirmPassword"
+              label="Nhập lại mật khẩu mới"
+              dependencies={["newPassword"]}
+              rules={[
+                { required: true, message: "Vui lòng nhập lại mật khẩu." },
+                ({ getFieldValue }) => ({
+                  validator: (_, v) =>
+                    !v || getFieldValue("newPassword") === v
+                      ? Promise.resolve()
+                      : Promise.reject(
+                          new Error("Mật khẩu nhập lại không khớp."),
+                        ),
+                }),
+              ]}
+            >
+              <Input.Password autoComplete="new-password" />
+            </Form.Item>
+            <p>
+              Đổi mật khẩu sẽ đăng xuất tài khoản này trên các thiết bị khác.
+            </p>
+            <Button type="primary" htmlType="submit" loading={busy}>
               Đổi mật khẩu
             </Button>
           </Form>
         ) : (
           <>
             {tab === "users" && (
-              <Space>
+              <div className="admin-filters">
                 <Input.Search
+                  aria-label="Tìm tên hoặc email"
+                  allowClear
+                  value={search}
                   placeholder="Tìm tên hoặc email"
-                  onChange={(e) => {
-                    setQ(e.target.value);
-                    setPage(1);
-                  }}
+                  onChange={(e) => setSearch(e.target.value)}
                 />
                 <Select
+                  aria-label="Trạng thái tài khoản"
+                  value={status}
                   allowClear
                   placeholder="Trạng thái"
-                  options={["Active", "Blocked"].map((value) => ({ value }))}
+                  options={Object.entries(statusNames).map(
+                    ([value, label]) => ({ value, label }),
+                  )}
                   onChange={(v) => {
                     setStatus(v);
                     setPage(1);
                   }}
                 />
-              </Space>
+              </div>
             )}
             <Table
               rowKey="id"
+              loading={loading}
+              locale={{
+                emptyText: error
+                  ? "Chưa tải được dữ liệu"
+                  : "Chưa có bản ghi phù hợp",
+              }}
               columns={columns}
               dataSource={rows}
               scroll={{ x: true }}
@@ -290,6 +404,13 @@ export function Admin() {
         )}
         <Modal
           open={!!target}
+          confirmLoading={busy}
+          okText={action === "delete" ? "Xóa vĩnh viễn" : "Chặn tài khoản"}
+          cancelText="Hủy"
+          maskClosable={!busy}
+          closable={!busy}
+          keyboard={!busy}
+          cancelButtonProps={{ disabled: busy }}
           title={
             (action === "delete" ? "Xóa vĩnh viễn " : "Chặn ") +
             target?.displayName
@@ -311,6 +432,17 @@ export function Admin() {
         >
           {action === "delete" ? (
             <Space direction="vertical">
+              <Alert
+                type="warning"
+                showIcon
+                message={
+                  "Thao tác này sẽ xóa " +
+                  target?.projectCount +
+                  " dự án và " +
+                  target?.diagramCount +
+                  " sơ đồ. Dữ liệu sẽ không thể khôi phục."
+                }
+              />
               <Checkbox
                 checked={confirm}
                 onChange={(e) => setConfirm(e.target.checked)}
@@ -328,6 +460,7 @@ export function Admin() {
             </Space>
           ) : (
             <Input.TextArea
+              aria-label="Lý do chặn"
               placeholder="Lý do chặn"
               maxLength={500}
               value={reason}

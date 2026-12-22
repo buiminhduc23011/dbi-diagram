@@ -60,7 +60,9 @@ function statusTone(val?: string): string {
   if (!s) return "";
   if (["live", "ready", "ok", "200", "active", "online", "done"].includes(s))
     return "tone-ok";
-  if (["fault", "error", "alarm", "down", "500", "failed", "offline"].includes(s))
+  if (
+    ["fault", "error", "alarm", "down", "500", "failed", "offline"].includes(s)
+  )
     return "tone-err";
   if (["draft", "wait", "retry", "pending", "testing", "warn"].includes(s))
     return "tone-warn";
@@ -71,6 +73,7 @@ export default memo(function CustomShapeNode({
   data,
   id,
   selected,
+  isConnectable,
 }: NodeProps<FNode>) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -80,7 +83,8 @@ export default memo(function CustomShapeNode({
     (s) => s.doc.pages.find((p) => p.id === s.pageId) ?? s.doc.pages[0],
   );
   const Icon = glyphs[data.shape] ?? Square;
-  const locked = page.layers.find((l) => l.id === data.layer)?.locked;
+  const locked =
+    !isConnectable || page.layers.find((l) => l.id === data.layer)?.locked;
 
   function beginEdit() {
     if (locked) return;
@@ -117,7 +121,7 @@ export default memo(function CustomShapeNode({
           : "process";
     const spawned = node(
       nextShape,
-      nextShape === "machine" ? "Next machine step" : "New step",
+      nextShape === "machine" ? "Bước máy tiếp theo" : "Bước mới",
       0,
       0,
     );
@@ -165,16 +169,20 @@ export default memo(function CustomShapeNode({
       const existing = new Set(
         pg.edges
           .filter((e) => e.source === id)
-          .map((e) => String(e.label ?? "").trim().toLowerCase()),
+          .map((e) =>
+            String(e.label ?? "")
+              .trim()
+              .toLowerCase(),
+          ),
       );
-      if (dir === "left" && !existing.has("no")) {
-        branchLabel = "No";
+      if (dir === "left" && !existing.has("no") && !existing.has("không")) {
+        branchLabel = "Không";
         semantic = "error";
-      } else if (!existing.has("yes")) {
-        branchLabel = "Yes";
+      } else if (!existing.has("yes") && !existing.has("có")) {
+        branchLabel = "Có";
         semantic = "success";
-      } else if (!existing.has("no")) {
-        branchLabel = "No";
+      } else if (!existing.has("no") && !existing.has("không")) {
+        branchLabel = "Không";
         semantic = "error";
       }
     }
@@ -182,7 +190,15 @@ export default memo(function CustomShapeNode({
     edit((p) => {
       p.nodes.push(spawned);
       p.edges.push(
-        edge(id, spawned.id, dir, opposite[dir], branchLabel, undefined, semantic),
+        edge(
+          id,
+          spawned.id,
+          dir,
+          opposite[dir],
+          branchLabel,
+          undefined,
+          semantic,
+        ),
       );
     });
     useFlowStore.getState().select([spawned.id]);
@@ -247,7 +263,7 @@ export default memo(function CustomShapeNode({
               <input
                 autoFocus
                 value={draft}
-                aria-label="Zone label"
+                aria-label="Tên vùng"
                 onChange={(e) => setDraft(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={() => commitEdit(true)}
@@ -281,7 +297,7 @@ export default memo(function CustomShapeNode({
                 autoFocus
                 rows={Math.min(4, Math.max(1, draft.split("\n").length))}
                 value={draft}
-                aria-label="Shape label"
+                aria-label="Nhãn khối"
                 onChange={(e) => setDraft(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={() => commitEdit(true)}
@@ -323,7 +339,10 @@ export default memo(function CustomShapeNode({
       {(ownerMeta || sla) && data.shape !== "group" && (
         <small
           className="node-owner"
-          title={[ownerMeta && `System: ${ownerMeta}`, sla && `SLA/Cycle: ${sla}`]
+          title={[
+            ownerMeta && `System: ${ownerMeta}`,
+            sla && `SLA/Cycle: ${sla}`,
+          ]
             .filter(Boolean)
             .join(" · ")}
         >
@@ -352,7 +371,7 @@ export default memo(function CustomShapeNode({
             onClick={(e) => e.stopPropagation()}
           >
             <Braces size={10} />
-            <span>Spec</span>
+            <span>Dữ liệu</span>
           </small>
         </Tooltip>
       )}
@@ -369,7 +388,7 @@ export default memo(function CustomShapeNode({
             <button
               type="button"
               className={"quick q-" + dir}
-              title={"Quick-add connected step (" + dir + ")"}
+              title={"Thêm bước nối tiếp (" + dir + ")"}
               onClick={(e) => {
                 e.stopPropagation();
                 quick(dir);
@@ -385,7 +404,7 @@ export default memo(function CustomShapeNode({
         <button
           type="button"
           className="drill"
-          title={"Open linked page: " + linkedTarget.name}
+          title={"Mở trang liên kết ·" + linkedTarget.name}
           onClick={(e) => {
             e.stopPropagation();
             useFlowStore.getState().switchPage(linkedTarget.id);

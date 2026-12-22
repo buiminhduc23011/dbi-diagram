@@ -24,6 +24,54 @@ def legacy_database(path):
 
 
 class WorkspaceTests(unittest.TestCase):
+    def test_stars_and_bounded_previews(self):
+        s = Server()
+        self.addCleanup(s.close)
+        data = pages()
+        first = data[0]
+        first["nodes"][0]["data"]["payload"] = "sensitive payload"
+        first["layers"].append(dict(id="hidden", name="Private", visible=False, locked=False))
+        first["nodes"].append(dict(first["nodes"][0], id="private",
+            data=dict(first["nodes"][0]["data"], layer="hidden")))
+        first["edges"].append(dict(id="wire", source="start", target="private"))
+        doc = s.http('/api/diagrams', dict(title="Preview", pagesJson=json.dumps(data)))[1]
+        diagram = '/api/diagrams/' + doc['id']
+        project = '/api/projects/' + doc['projectId']
+        for path in [diagram, project]:
+            self.assertFalse(s.http(path)[1]['isStarred'])
+            self.assertEqual(s.http(path+'/star', {'isStarred':True}, method='PATCH')[0], 204)
+            self.assertTrue(s.http(path)[1]['isStarred'])
+        self.assertEqual(s.http(diagram)[1]['updatedAt'], doc['updatedAt'])
+        self.assertTrue(s.http(project)[1]['diagrams'][0]['isStarred'])
+        url = '/api/diagrams/previews?ids=' + doc['id']
+        self.assertEqual(s.raw(url)[0], 401)
+        self.assertEqual(s.http(url + ('&ids='+doc['id'])*12)[0], 400)
+        self.assertEqual(s.http(url)[1], [dict(id=doc['id'],pageCount=1,
+            nodes=[dict(x=0,y=0,w=172,h=54,shape='terminal')],edges=[])])
+
+    def test_version_summaries_and_revision_guard(self):
+        s = Server()
+        self.addCleanup(s.close)
+        data = dict(title="Release", pagesJson=json.dumps(pages()))
+        doc = s.http("/api/diagrams", data)[1]
+        other = s.http("/api/diagrams", data)[1]
+        path = "/api/diagrams/" + doc["id"]
+        versions = path + "/versions"
+        payload = dict(commitMessage="Reviewed", expectedUpdatedAt=doc["updatedAt"])
+        status, version = s.http(versions, payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(s.http(versions+"?summary=true")[1], [
+            {k:version[k] for k in ("id","versionNumber","commitMessage","createdAt")}])
+        self.assertEqual(s.http(versions+"/"+version["id"])[1], version)
+        self.assertEqual(s.raw(versions+"/"+version["id"])[0], 401)
+        self.assertEqual(s.http("/api/diagrams/"+other["id"]+"/versions/"+version["id"])[0], 404)
+        self.assertEqual(s.http(path, dict(data, title="Changed"), method="PUT")[0], 200)
+        self.assertEqual(s.http(versions, payload)[0], 409)
+        self.assertEqual(len(s.http(versions)[1]), 1)
+        invalid = pages()
+        invalid[0]["nodes"][0]["data"]["protocol"] = ["GET"]
+        self.assertEqual(s.http(path, dict(data, pagesJson=json.dumps(invalid)), method="PUT")[0], 400)
+
     def test_migration_projects_and_moderation(self):
         s=Server(initialize_db=legacy_database)
         self.addCleanup(s.close)
@@ -45,8 +93,14 @@ class WorkspaceTests(unittest.TestCase):
         foreign_doc=str(uuid.uuid4()).upper()
         with closing(sqlite3.connect(Path(s.temp.name)/'test.db')) as db, db:
             db.execute("INSERT INTO Users(Id,AuthProvider,GoogleSub,Email,DisplayName,Role,Status,SecurityStamp,CreatedAt) VALUES(?,'Google','other','other@example.test','Other','User','Active','other',CURRENT_TIMESTAMP)",(other,))
-            db.execute("INSERT INTO Projects VALUES(?,?,'Other',NULL,'#2563EB',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",(foreign,other))
-            db.execute('INSERT INTO Diagrams SELECT ?,Title,Description,SchemaVersion,PagesJson,CreatedAt,UpdatedAt,?,? FROM Diagrams LIMIT 1',(foreign_doc,other,foreign))
+            db.execute("INSERT INTO Projects(Id,OwnerId,Name,Description,Color,IsArchived,CreatedAt,UpdatedAt) VALUES(?,?,'Other',NULL,'#2563EB',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",(foreign,other))
+            db.execute('INSERT INTO Diagrams(Id,Title,Description,SchemaVersion,PagesJson,CreatedAt,UpdatedAt,OwnerId,ProjectId) SELECT ?,Title,Description,SchemaVersion,PagesJson,CreatedAt,UpdatedAt,?,? FROM Diagrams LIMIT 1',(foreign_doc,other,foreign))
+        for path in ['/api/projects/'+foreign,'/api/diagrams/'+foreign_doc]:
+            self.assertEqual(s.http(path+'/star',{'isStarred':True},method='PATCH')[0],404)
+        self.assertEqual(s.http('/api/diagrams/'+foreign_doc+'/versions?summary=true')[0],404)
+        self.assertEqual(s.http('/api/diagrams/previews?ids='+foreign_doc)[1],[])
+        self.assertEqual(s.http('/api/diagrams?archived=false')[1],[])
+        self.assertEqual(s.http('/api/diagrams?archived=true')[1][0]['id'],diagram)
         for path in ['/api/projects/'+foreign,'/api/diagrams/'+foreign_doc,'/api/diagrams/'+foreign_doc+'/versions']:
             self.assertEqual(s.http(path)[0],404)
         self.assertTrue(s.tool('get_diagram',id=foreign_doc)['isError'])

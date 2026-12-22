@@ -8,6 +8,7 @@ public class Project
     public string? Description { get; set; }
     public string Color { get; set; } = "#2563EB";
     public bool IsArchived { get; set; }
+    public bool IsStarred { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

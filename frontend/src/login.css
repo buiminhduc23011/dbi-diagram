@@ -1,0 +1,343 @@
+.login-screen {
+  display: grid;
+  grid-template-columns: 46fr 54fr;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  height: 100dvh;
+  overflow: auto;
+  padding: 18px;
+}
+.login-side {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 20px clamp(28px, 4vw, 76px) 16px;
+}
+.login-side header,
+.login-brand,
+.login-side footer {
+  display: flex;
+  align-items: center;
+}
+.login-side header {
+  justify-content: space-between;
+}
+.login-brand {
+  font-size: 20px;
+  font-weight: 720;
+  letter-spacing: -0.9px;
+  gap: 9px;
+}
+.login-brand img {
+  width: 40px;
+  height: 40px;
+  margin: -4px;
+}
+.login-side footer {
+  font-size: 12px;
+  font-weight: 500;
+  gap: 10px;
+  color: var(--text-muted);
+}
+.login-side footer span {
+  width: 1px;
+  height: 12px;
+  background: var(--border-color);
+}
+.login-form {
+  width: min(100%, 388px);
+  justify-self: center;
+  align-self: center;
+  margin: 48px 0;
+}
+.login-form h1 {
+  font-size: 34px;
+  letter-spacing: -1.2px;
+  line-height: 1.3;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+.login-form p {
+  color: var(--text-secondary);
+  margin: 0 0 32px;
+  font-size: 14px;
+}
+.login-form .ant-alert {
+  margin-bottom: 22px;
+}
+.login-form .ant-divider {
+  color: var(--text-muted);
+  margin: 25px 0 20px;
+  font-size: 12.5px;
+}
+.login-form .ant-btn,
+.login-form .ant-input-affix-wrapper {
+  border-radius: 9px;
+  height: 46px;
+  font-size: 14px;
+}
+.login-form .ant-btn {
+  font-weight: 600;
+}
+.login-form .ant-form-item {
+  margin-bottom: 20px;
+}
+.login-form .ant-form-item .ant-form-item-label > label {
+  font-weight: 550;
+  font-size: 13.5px;
+}
+.login-form .ant-input-prefix {
+  margin-inline-end: 10px;
+  color: var(--text-muted);
+}
+.login-form .ant-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.84;
+}
+.login-form .ant-btn-primary {
+  margin-top: 6px;
+}
+.login-form .google-btn {
+  box-shadow: 0 1px 3px #1425430d;
+}
+:root:not([data-theme="dark"])
+  .login-form
+  :is(.ant-input-affix-wrapper, .google-btn):not(:hover, :focus-within) {
+  border-color: #cfd7e5;
+}
+.login-demo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 18% 8%, #346cfb 0%, transparent 64%),
+    radial-gradient(ellipse at 100% 85%, #1641af, transparent 66%),
+    linear-gradient(145deg, #193fc3, #0b245d 85%);
+  color: white;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+}
+.login-demo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(#eaf4ff40 1px, transparent 1.5px) center / 22px
+    22px;
+  mask-image: linear-gradient(
+    transparent,
+    black 18%,
+    black 66%,
+    transparent 95%
+  );
+}
+.demo-inner {
+  width: min(82cqw, 63vh, 610px);
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: clamp(25px, 5vh, 60px);
+  padding: 32px 0;
+}
+.demo-switch {
+  display: inline-flex;
+  border: 1px solid #c6dfff45;
+  border-radius: 12px;
+  background: #071f633d;
+  padding: 4px;
+}
+.demo-switch button {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  font-weight: 540;
+  font-size: 13px;
+  color: #e7efff;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.demo-switch button:hover {
+  background: #ffffff1a;
+}
+.demo-switch [aria-pressed="true"] {
+  background: white;
+  color: #1d4cc8;
+  box-shadow: 0 3px 8px #0c1e4b33;
+}
+.demo-diagram {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 560/440;
+  font-size: clamp(11px, min(2.25cqw, 1.75vh), 16px);
+  user-select: none;
+  animation: demo-show 0.25s ease-out;
+}
+.demo-diagram > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  overflow: visible;
+}
+.demo-diagram strong,
+.demo-branch,
+.demo-block {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  gap: 0.7em;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.demo-block {
+  color: #172347;
+  border-radius: 0.85em;
+  box-shadow:
+    0 8px 25px #071c5c36,
+    inset 0 0 0 1px #ffffffab;
+  background: #fff;
+  height: 15%;
+  width: 36%;
+}
+.demo-block svg {
+  width: 1.35em;
+  height: 1.35em;
+}
+.demo-block i {
+  border-radius: 0.55em;
+  width: 2.25em;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.demo-block small {
+  display: block;
+  color: #52617b;
+  font-size: 0.78em;
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-top: 0.2em;
+}
+.demo-start {
+  top: 7.2%;
+  left: 50%;
+  height: 11.5%;
+  width: 39%;
+  border-radius: 100px;
+}
+.demo-start svg {
+  color: #245fea;
+}
+.demo-task {
+  top: 32.4%;
+  left: 50%;
+  width: 44%;
+  text-align: left;
+}
+.demo-task i {
+  background: #e4edff;
+  color: #245fea;
+}
+.demo-diagram strong {
+  color: #815011;
+  top: 63%;
+  left: 50%;
+}
+.demo-branch {
+  top: 74.8%;
+  background: #133998;
+  border-radius: 6px;
+  border: 1px solid #7fb3ff7a;
+  padding: 0.32em 0.68em;
+  gap: 0.3em;
+  font-size: 0.83em;
+}
+.demo-branch svg {
+  width: 1em;
+  height: 1em;
+  stroke-width: 2.8;
+}
+.demo-pass,
+.demo-fail {
+  top: 91%;
+}
+.demo-pass,
+.good {
+  left: 20.18%;
+}
+.demo-fail,
+.bad {
+  left: 79.82%;
+}
+.good {
+  color: #a7ffe1;
+}
+.bad {
+  color: #ffd4ca;
+}
+.demo-pass i {
+  color: #04795c;
+  background: #d9f8ed;
+}
+.demo-fail i {
+  color: #d93b56;
+  background: #ffe5ea;
+}
+.demo-caption h2 {
+  color: inherit;
+  margin: 0 0 10px;
+  font-size: clamp(21px, 3.8cqw, 30px);
+  letter-spacing: -0.035em;
+}
+.demo-caption p {
+  margin: auto;
+  color: #d6e4ff;
+  font-size: 15px;
+  line-height: 1.7;
+  max-width: 440px;
+  text-wrap: balance;
+}
+.demo-signals {
+  animation: demo-line 2.5s linear infinite;
+}
+@keyframes demo-line {
+  to {
+    stroke-dashoffset: -152;
+  }
+}
+@keyframes demo-show {
+  from {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-signals,
+  .demo-diagram {
+    animation: none;
+  }
+}
+@media (max-width: 900px) {
+  .login-demo {
+    display: none;
+  }
+  .login-screen {
+    grid-template-columns: 1fr;
+    padding: 0;
+  }
+  .login-side {
+    padding: 26px clamp(22px, 6vw, 48px);
+  }
+  .login-form h1 {
+    font-size: 29px;
+  }
+  .login-form .ant-input {
+    font-size: 16px;
+  }
+}

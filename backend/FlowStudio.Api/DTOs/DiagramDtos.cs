@@ -3,9 +3,10 @@ using FluentValidation;
 namespace FlowStudio.Api.DTOs;
 
 public record DiagramWrite(string Title, string PagesJson, Guid? Id, string? Description, DateTime? UpdatedAt, Guid? ProjectId = null);
-public record VersionWrite(string CommitMessage);
+public record VersionWrite(string CommitMessage, DateTime? ExpectedUpdatedAt = null);
 public class DiagramValidator : AbstractValidator<DiagramWrite>
 {
+    private static readonly string[] OptionalNodeText = ["protocol", "endpoint", "sla", "payload", "linkedPage"];
     public DiagramValidator()
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
@@ -39,6 +40,8 @@ public class DiagramValidator : AbstractValidator<DiagramWrite>
                         !new[] { "terminal", "process", "decision", "io", "module", "database", "group", "api", "event", "machine", "queue", "delay", "external" }.Contains(d.GetProperty("shape").GetString()) ||
                         !Text(d, "label") || !Text(d, "fill") || !Text(d, "stroke") || !Number(d, "fontSize") ||
                         !Text(d, "layer") || !layers.Contains(d.GetProperty("layer").GetString()!) || !Array(d, "metadata")) return false;
+                    foreach (var key in OptionalNodeText)
+                        if (d.TryGetProperty(key, out var field) && field.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)) return false;
                     foreach (var m in d.GetProperty("metadata").EnumerateArray())
                         if (!Text(m, "key") || !Text(m, "value")) return false;
                 }

@@ -13,13 +13,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    o.KnownNetworks.Clear();
-    o.KnownProxies.Clear();
 });
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(builder.Configuration.GetConnectionString("FlowStudio") ?? "Data Source=flow-studio.db"));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(builder.Configuration["Auth:FrontendBaseUrl"]?.TrimEnd('/') ?? "http://localhost:5173").AllowAnyMethod().AllowAnyHeader().AllowCredentials()));
 builder.AddWorkspaceAuth();
 builder.Services.AddScoped<ProjectService>();
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
 builder.Services.AddSignalR();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -34,11 +33,29 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
-    await AdminSeeder.EnsureAdmin(db, builder.Configuration);
+    await AdminSeeder.EnsureAdmin(db, builder.Configuration, app.Environment.IsDevelopment());
 }
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Compress only public build artifacts. API responses may contain private data.
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/assets"), assets => assets.UseResponseCompression());
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers.XContentTypeOptions = "nosniff";
+    if (ctx.Request.Path.StartsWithSegments("/api"))
+        ctx.Response.Headers.CacheControl = "no-store";
+    else if (!ctx.Request.Path.StartsWithSegments("/assets"))
+        ctx.Response.Headers.CacheControl = "no-cache";
+    await next();
+});
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.Context.Request.Path.StartsWithSegments("/assets"))
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    }
+});
 app.UseRouting();
 app.UseCors();
 app.UseRateLimiter();

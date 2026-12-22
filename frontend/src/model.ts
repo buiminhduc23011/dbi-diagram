@@ -19,19 +19,19 @@ export const shapes = [
 export type Shape = (typeof shapes)[number];
 
 export const names: Record<Shape, string> = {
-  terminal: "Start / End",
-  process: "Process",
-  decision: "Decision",
-  delay: "Timer / Wait",
-  machine: "Machine / PLC",
-  io: "Signal / I/O",
-  api: "API Endpoint",
-  event: "Webhook / Event",
-  queue: "Queue / Broker",
-  database: "Database",
-  external: "Partner System",
-  module: "Subroutine",
-  group: "System Zone",
+  terminal: "Đầu / Cuối",
+  process: "Xử lý",
+  decision: "Điều kiện",
+  delay: "Chờ",
+  machine: "Máy / PLC",
+  io: "Tín hiệu I/O",
+  api: "Gọi API",
+  event: "Sự kiện",
+  queue: "Hàng đợi",
+  database: "Cơ sở dữ liệu",
+  external: "Đối tác",
+  module: "Luồng con",
+  group: "Vùng",
 };
 
 export type ShapeCategory = "logic" | "machine" | "api" | "architecture";
@@ -53,10 +53,10 @@ export const shapeCategory: Record<Shape, ShapeCategory> = {
 };
 
 export const categoryLabels: Record<ShapeCategory, string> = {
-  logic: "Flow & Logic",
-  machine: "Machine & OT",
-  api: "API & Integration",
-  architecture: "Data & Zones",
+  logic: "Luồng và logic",
+  machine: "Máy và thiết bị",
+  api: "API và tích hợp",
+  architecture: "Dữ liệu và vùng",
 };
 
 export const shapeKeywords: Record<Shape, string> = {
@@ -64,31 +64,35 @@ export const shapeKeywords: Record<Shape, string> = {
   process: "process step action task worker xu ly buoc",
   decision: "decision condition branch gateway if switch dieu kien re nhanh",
   delay: "timer delay wait sleep timeout cron polling cho doi thoi gian",
-  machine: "machine plc robot cnc scada sensor actuator conveyor vision may tu dong",
+  machine:
+    "machine plc robot cnc scada sensor actuator conveyor vision may tu dong",
   io: "input output signal register hmi barcode data doc ghi tin hieu",
   api: "api http rest graphql grpc soap endpoint request response goi api",
-  event: "webhook event callback alarm fault interrupt mqtt trigger su kien canh bao",
+  event:
+    "webhook event callback alarm fault interrupt mqtt trigger su kien canh bao",
   queue: "queue broker kafka rabbitmq mqtt stream buffer pubsub hang doi",
-  database: "database storage sql redis historian timeseries cache co so du lieu",
-  external: "external partner third-party erp sap bank vendor cloud doi tac ben ngoai",
+  database:
+    "database storage sql redis historian timeseries cache co so du lieu",
+  external:
+    "external partner third-party erp sap bank vendor cloud doi tac ben ngoai",
   module: "subroutine module subflow page drilldown chuong trinh con",
   group: "group swimlane zone pool system boundary vung he thong",
 };
 
 export const defaultLabels: Record<Shape, string> = {
-  terminal: "Start / Trigger",
-  process: "Process step",
-  decision: "Condition?",
-  delay: "Wait 5s",
-  machine: "PLC / Machine",
-  io: "Read / Write I/O",
-  api: "API Request",
-  event: "Webhook / Event",
-  queue: "Message Queue",
-  database: "Database",
-  external: "Partner System",
-  module: "Subroutine",
-  group: "System Zone",
+  terminal: "Bắt đầu",
+  process: "Bước xử lý",
+  decision: "Điều kiện?",
+  delay: "Chờ 5 giây",
+  machine: "Điều khiển PLC",
+  io: "Đọc / ghi I/O",
+  api: "Gửi yêu cầu API",
+  event: "Sự kiện",
+  queue: "Hàng đợi",
+  database: "Cơ sở dữ liệu",
+  external: "Đối tác",
+  module: "Luồng con",
+  group: "Vùng",
 };
 
 export const colors: Record<Shape, [string, string]> = {
@@ -146,11 +150,16 @@ export const EDGE_SEMANTICS: Record<
   EdgeSemantic,
   { label: string; color: string; dashed?: boolean; animated?: boolean }
 > = {
-  default: { label: "Standard", color: "#778398" },
-  success: { label: "Success / OK", color: "#16a34a" },
-  error: { label: "Error / Fault", color: "#dc2626", dashed: true },
-  async: { label: "Async / Event", color: "#2563eb", dashed: true, animated: true },
-  signal: { label: "OT / Hardware Signal", color: "#0891b2" },
+  default: { label: "Tiêu chuẩn", color: "#778398" },
+  success: { label: "Thành công", color: "#16a34a" },
+  error: { label: "Lỗi", color: "#dc2626", dashed: true },
+  async: {
+    label: "Bất đồng bộ",
+    color: "#2563eb",
+    dashed: true,
+    animated: true,
+  },
+  signal: { label: "Tín hiệu thiết bị", color: "#0891b2" },
 };
 
 export function protocolTone(protocol?: string): string {
@@ -209,12 +218,12 @@ export type Doc = {
 
 export const uid = () => crypto.randomUUID();
 
-export const blank = (name = "Page 1"): Page => ({
+export const blank = (name = "Trang 1"): Page => ({
   id: uid(),
   name,
   nodes: [],
   edges: [],
-  layers: [{ id: "main", name: "Default layer", visible: true, locked: false }],
+  layers: [{ id: "main", name: "Lớp mặc định", visible: true, locked: false }],
   viewport: { x: 0, y: 0, zoom: 1 },
 });
 
@@ -299,7 +308,9 @@ export function fitNodeSize(target: FNode): void {
           : 22) + extraSubtitleH;
 
   const paragraphs = text.split(/\r?\n/);
-  const subLen = endpoint?.trim() ? Math.ceil(endpoint.trim().length * 0.85) : 0;
+  const subLen = endpoint?.trim()
+    ? Math.ceil(endpoint.trim().length * 0.85)
+    : 0;
   const longestLen = Math.max(...paragraphs.map((p) => p.length), subLen, 1);
   const maxAutoW = shape === "decision" ? 290 : 276;
 
@@ -361,7 +372,8 @@ export function applyEdgeSemantic(
 ): Edge {
   const cfg = EDGE_SEMANTICS[semantic] ?? EDGE_SEMANTICS.default;
   const isBidi =
-    bidirectional ?? Boolean((target.data as EdgeMeta | undefined)?.bidirectional);
+    bidirectional ??
+    Boolean((target.data as EdgeMeta | undefined)?.bidirectional);
   target.data = {
     ...(typeof target.data === "object" && target.data ? target.data : {}),
     semantic,
@@ -438,7 +450,8 @@ export function example(): Doc {
   apiCall.data.protocol = "POST";
   apiCall.data.endpoint = "/api/v1/mes/check-in";
   apiCall.data.sla = "150ms · 2x";
-  apiCall.data.payload = '{\n  "serial": "SN-2026-881",\n  "station": "LINE_A_01"\n}';
+  apiCall.data.payload =
+    '{\n  "serial": "SN-2026-881",\n  "station": "LINE_A_01"\n}';
 
   const check = node("decision", "MES Approved?", 216, 368, "approved");
 
@@ -469,12 +482,13 @@ export function example(): Doc {
 
 export function parsePages(raw: unknown): Page[] {
   if (!Array.isArray(raw) || !raw.length)
-    throw Error("A workspace needs at least one page.");
+    throw Error("Sơ đồ cần ít nhất một trang.");
   const ids = new Set<string>();
   for (const p of raw) {
     if (
       !p ||
       typeof p.id !== "string" ||
+      !p.id.trim() ||
       ids.has(p.id) ||
       typeof p.name !== "string" ||
       !Array.isArray(p.nodes) ||
@@ -482,9 +496,10 @@ export function parsePages(raw: unknown): Page[] {
       !Array.isArray(p.layers) ||
       !p.layers.length ||
       !p.viewport ||
-      ![p.viewport.x, p.viewport.y, p.viewport.zoom].every(Number.isFinite)
+      ![p.viewport.x, p.viewport.y, p.viewport.zoom].every(Number.isFinite) ||
+      p.viewport.zoom <= 0
     )
-      throw Error("Invalid page structure.");
+      throw Error("Cấu trúc trang không hợp lệ.");
     ids.add(p.id);
     const ns = new Set<string>();
     const layers = new Set<string>();
@@ -492,22 +507,27 @@ export function parsePages(raw: unknown): Page[] {
       if (
         !l ||
         typeof l.id !== "string" ||
+        !l.id.trim() ||
         layers.has(l.id) ||
         typeof l.name !== "string" ||
         typeof l.locked !== "boolean" ||
         typeof l.visible !== "boolean"
       )
-        throw Error("Invalid layer.");
+        throw Error("Lớp không hợp lệ.");
       layers.add(l.id);
     }
     for (const n of p.nodes) {
       if (
         !n ||
         typeof n.id !== "string" ||
-        !n.id ||
+        !n.id.trim() ||
+        n.type !== "shape" ||
         ns.has(n.id) ||
         !shapes.includes(n.data?.shape) ||
         typeof n.data.label !== "string" ||
+        ["protocol", "endpoint", "sla", "payload", "linkedPage"].some(
+          (k) => n.data[k] != null && typeof n.data[k] !== "string",
+        ) ||
         !Array.isArray(n.data.metadata) ||
         !n.data.metadata.every(
           (v: { key: string; value: string }) =>
@@ -520,7 +540,7 @@ export function parsePages(raw: unknown): Page[] {
         !Number.isFinite(n.position?.x) ||
         !Number.isFinite(n.position?.y)
       )
-        throw Error("Invalid shape.");
+        throw Error("Khối không hợp lệ.");
       ns.add(n.id);
     }
     const edgeIds = new Set<string>();
@@ -528,12 +548,13 @@ export function parsePages(raw: unknown): Page[] {
       if (
         !e ||
         typeof e.id !== "string" ||
+        !e.id.trim() ||
         edgeIds.has(e.id) ||
         !ns.has(e.source) ||
         !ns.has(e.target) ||
         (e.label != null && typeof e.label !== "string")
       )
-        throw Error("Invalid connection.");
+        throw Error("Kết nối không hợp lệ.");
       edgeIds.add(e.id);
     }
   }

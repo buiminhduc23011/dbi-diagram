@@ -1,15 +1,10 @@
-import { Account } from "./Workspace";
+import { PageTabs } from "./components/layout/PageTabs";
+import EditorHeader, { SaveBadge } from "./components/layout/EditorHeader";
+import "./editor.css";
+import { useDocumentSave } from "./api/useDocumentSave";
+import SaveFeedback from "./components/SaveFeedback";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  App as AntApp,
-  Button,
-  Dropdown,
-  Drawer,
-  Layout,
-  Tabs,
-  Tooltip,
-  Typography,
-} from "antd";
+import { App as AntApp, Button, Dropdown, Drawer, Layout, Tooltip } from "antd";
 import {
   ReactFlow,
   Background,
@@ -28,23 +23,15 @@ import {
 } from "@xyflow/react";
 import {
   ChevronDown,
-  FolderOpen,
-  CircleCheck,
-  CloudOff,
-  CloudUpload,
-  TriangleAlert,
+  Hand,
+  Maximize2,
+  Minimize2,
+  MoveRight,
   Search,
   GitBranch,
-  Download,
-  Upload,
-  Image as ImageIcon,
-  FileCode2,
-  FileJson,
   History,
   Code2,
   Presentation,
-  Sun,
-  Moon,
   Undo2,
   Redo2,
   MousePointer2,
@@ -129,18 +116,17 @@ import {
   DOCKED_PANELS,
   type SimState,
 } from "./components/panels/Panels";
-import ShapeFinder from "./components/panels/ShapeFinder";
+import ShapeFinder, { type Command } from "./components/panels/ShapeFinder";
 import { addStarter, type StarterKind } from "./utils/starterFlow";
 import { layout } from "./utils/autoLayout";
-import { download } from "./utils/exportUtils";
+import { persist, stored } from "./api/storage";
+import { editor, prefix } from "./api/session";
 import { issues } from "./utils/flowValidator";
 import { fromMermaid } from "./utils/mermaidConverter";
 import {
-  save,
-  cache,
   accept,
+  createDiagram,
   decode,
-  conflict,
   isSynced,
   type Remote,
 } from "./api/diagramApi";
@@ -169,15 +155,15 @@ function diff<T extends { id: string }>(before: T[], after: T[]) {
 }
 
 const types = { shape: CustomShapeNode };
-const compactScreen = window.matchMedia("(max-width: 760px)");
+const compactScreen = window.matchMedia("(max-width: 915px)");
 const findShortcut = /Mac|iPhone|iPad/.test(navigator.platform)
   ? "⌘ K"
   : "Ctrl K";
 
 const POPOVER_EDGE_CHIPS: [string, EdgeSemantic][] = [
   ["200 OK", "success"],
-  ["Yes", "success"],
-  ["No", "error"],
+  ["Có", "success"],
+  ["Không", "error"],
   ["Error / 5xx", "error"],
   ["Webhook", "async"],
   ["Signal ON", "signal"],
@@ -227,7 +213,7 @@ function Zoom({ onReset }: { onReset: () => void }) {
     );
   }, [zoom]);
   return (
-    <Tooltip title="Reset zoom to 100%" mouseEnterDelay={0.45}>
+    <Tooltip title="Đặt lại tỷ lệ 100%" mouseEnterDelay={0.45}>
       <button type="button" className="zoom-value" onClick={onReset}>
         {Math.round(zoom * 100)}%
       </button>
@@ -242,8 +228,18 @@ export default function App() {
     { message } = AntApp.useApp(),
     [panel, setPanel] = useState(""),
     [compact, setCompact] = useState(compactScreen.matches),
-    [desktopLib, setDesktopLib] = useState(true),
-    [desktopInspector, setDesktopInspector] = useState(true),
+    [mobileMap, setMobileMap] = useState(
+      () => stored(prefix() + "mobileMap") === "true",
+    ),
+    [desktopLib, setDesktopLib] = useState(
+      () => stored(prefix() + "library") !== "false",
+    ),
+    [desktopInspector, setDesktopInspector] = useState(
+      () => stored(prefix() + "inspector") !== "false",
+    ),
+    [focusMode, setFocusMode] = useState(false),
+    [hand, setHand] = useState(false),
+    [dismissed, dismiss] = useState(""),
     [mobilePane, setMobilePane] = useState(""),
     [spacePan, setSpacePan] = useState(false),
     [sim, setSim] = useState<SimState>({
@@ -251,12 +247,30 @@ export default function App() {
       visitedNodes: [],
       visitedEdges: [],
     }),
-    [status, setStatus] = useState("Saving"),
-    [settings, configure] = useState({
-      grid: 16,
-      snap: true,
-      dots: true,
-      map: true,
+    { status, flush, writing } = useDocumentSave(s.doc),
+    [settings, configure] = useState(() => {
+      const defaults = { grid: 16, snap: true, dots: true, map: true };
+      try {
+        const value = JSON.parse(stored(prefix() + "canvas") ?? "null");
+        if (
+          value &&
+          Number.isInteger(value.grid) &&
+          value.grid >= 4 &&
+          value.grid <= 100 &&
+          [value.snap, value.dots, value.map].every(
+            (v) => typeof v === "boolean",
+          )
+        )
+          return {
+            grid: Number(value.grid),
+            snap: Boolean(value.snap),
+            dots: Boolean(value.dots),
+            map: Boolean(value.map),
+          };
+      } catch {
+        /* Ignore unreadable preferences. */
+      }
+      return defaults;
     }),
     [drag, setDrag] = useState<Record<string, XYPosition>>({}),
     [sizing, setSizing] = useState<
@@ -329,8 +343,10 @@ export default function App() {
   }
   useEffect(() => {
     setMenu(null);
+    setEdgeEdit(null);
     setQuickPicker(null);
     setSimRequest(0);
+    dismiss("");
   }, [p.id, s.doc.id]);
   const [preview, setPreview] = useState<{
     page: string;
@@ -339,10 +355,13 @@ export default function App() {
   } | null>(null);
   const previous = useRef(s.doc);
   useEffect(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("diagram", s.doc.id);
-    window.history.replaceState(null, "", url);
-  }, [s.doc.id]);
+    document.title = s.doc.title + " · Flow Studio";
+    window.history.replaceState(
+      null,
+      "",
+      editor(s.doc.id, s.doc.pages.length > 1 ? p.id : undefined),
+    );
+  }, [s.doc.id, s.doc.title, p.id, s.doc.pages.length]);
   const [cursors, setCursors] = useState<
       Record<string, { page: string; x: number; y: number; time: number }>
     >({}),
@@ -350,25 +369,55 @@ export default function App() {
     moveAt = useRef(0),
     file = useRef<HTMLInputElement>(null),
     canvas = useRef<HTMLDivElement>(null),
-    chain = useRef(Promise.resolve(true)),
-    [retry, tick] = useState(0),
     focusTarget = useRef<FNode | null>(null),
     [viewRequest, requestView] = useState(0),
     dragging = useRef(false);
 
-  const lib = compact ? mobilePane === "library" : desktopLib;
-  const inspect = compact ? mobilePane === "inspector" : desktopInspector;
-  const panning = spacePan;
+  const lib = compact ? mobilePane === "library" : desktopLib && !focusMode;
+  const inspect = compact
+    ? mobilePane === "inspector"
+    : desktopInspector && !focusMode;
+  const panning = spacePan || hand;
+  const showMap = compact ? mobileMap : settings.map;
+  const toggleMap = (visible: boolean) => {
+    if (compact) {
+      setMobileMap(visible);
+      persist(prefix() + "mobileMap", String(visible));
+    } else configure((s) => ({ ...s, map: visible }));
+  };
+
+  useEffect(() => {
+    persist(prefix() + "canvas", JSON.stringify(settings));
+  }, [settings]);
+  useEffect(() => {
+    persist(prefix() + "library", String(desktopLib));
+  }, [desktopLib]);
+  useEffect(() => {
+    persist(prefix() + "inspector", String(desktopInspector));
+  }, [desktopInspector]);
+
+  const toggleFocus = () => {
+    setPanel("");
+    setMobilePane("");
+    setFocusMode((v) => !v);
+  };
   const pageIssues = useMemo(() => issues(p), [p]);
   const issueNodeIds = useMemo(
     () => new Set(pageIssues.map((i) => i.id).filter(Boolean)),
     [pageIssues],
   );
 
-  const showLib = (open: boolean) =>
-    compact ? setMobilePane(open ? "library" : "") : setDesktopLib(open);
+  const showLib = (open: boolean) => {
+    if (open) {
+      setFocusMode(false);
+      if (compact) setPanel("");
+    }
+    if (compact) setMobilePane(open ? "library" : "");
+    else setDesktopLib(open);
+  };
 
   const showInspector = (open: boolean) => {
+    if (open) setFocusMode(false);
     if (compact) {
       if (open && DOCKED_PANELS.has(panel)) setPanel("");
       setMobilePane(open ? "inspector" : "");
@@ -391,74 +440,20 @@ export default function App() {
     return () => compactScreen.removeEventListener("change", resize);
   }, []);
 
-  const flush = useCallback(() => {
-    const d = useFlowStore.getState().doc;
-    chain.current = chain.current
-      .catch(() => false)
-      .then(async () => {
-        if (d !== useFlowStore.getState().doc) return true;
-        setStatus("Saving");
-        try {
-          const fresh = await save(d);
-          if (d === useFlowStore.getState().doc) {
-            if (JSON.stringify(fresh) !== JSON.stringify(d)) {
-              useFlowStore.getState().open(fresh);
-              cache(fresh);
-            }
-            setStatus("Saved");
-          }
-          return true;
-        } catch (e) {
-          setStatus(conflict(e) ? "Save conflict" : "Saved locally");
-          if (conflict(e))
-            message.warning(
-              "A newer server revision exists. Your edits are saved locally. Export a copy before reopening the workspace.",
-            );
-          return false;
-        }
-      });
-    return chain.current;
-  }, [message]);
-
-  useEffect(() => {
-    try {
-      cache(s.doc);
-    } catch {
-      setStatus("Storage full");
-      return;
-    }
-    setStatus("Saving");
-    const t = setTimeout(flush, 650);
-    return () => clearTimeout(t);
-  }, [s.doc, retry, flush]);
-
-  useEffect(() => {
-    const online = () => tick((i) => i + 1);
-    window.addEventListener("online", online);
-    const timer = setInterval(() => {
-      if (!hub.current || hub.current.state === "Disconnected") online();
-    }, 15000);
-    return () => {
-      window.removeEventListener("online", online);
-      clearInterval(timer);
-    };
-  }, []);
-
   useEffect(() => {
     const h = connect();
     hub.current = h;
     let live = true;
     const id = s.doc.id;
-    history.replaceState(null, "", "/?diagram=" + encodeURIComponent(id));
     h.on("Saved", (r: Remote) => {
       setPreview(null);
-      setDrag({});
-      const st = useFlowStore.getState(),
-        d = decode(r);
-      if (st.doc.id !== id || JSON.stringify(st.doc) === JSON.stringify(d))
+      if (!dragging.current) setDrag({});
+      const st = useFlowStore.getState();
+      if (!live || st.doc.id !== id || writing.current || !isSynced(st.doc))
         return;
-      if (isSynced(st.doc)) {
-        accept(r);
+      const d = decode(r);
+      accept(r, d);
+      if (JSON.stringify(st.doc) !== JSON.stringify(d)) {
         useFlowStore.setState({
           doc: d,
           pageId: d.pages.some((p) => p.id === st.pageId)
@@ -466,8 +461,9 @@ export default function App() {
             : d.pages[0].id,
           past: [],
           future: [],
+          selected: [],
+          edgeId: null,
         });
-        cache(d);
       }
     });
     h.on("Cursor", (peer: string, page: string, x: number, y: number) =>
@@ -508,13 +504,25 @@ export default function App() {
       },
     );
     const join = () => h.invoke("Join", id);
-    h.onreconnected(join);
+    const refresh = async () => {
+      await join();
+      if (live) void flush(true);
+    };
+    h.onreconnected(() => refresh().catch(() => h.stop()));
+    let attempted = false;
     async function attempt() {
       if (live && h.state === "Disconnected")
         try {
           await h.start();
-          if (live) await join();
-        } catch {}
+          if (live) {
+            if (attempted) await refresh();
+            else await join();
+          }
+        } catch {
+          if (live) await h.stop();
+        } finally {
+          attempted = true;
+        }
     }
     void attempt();
     const timer = setInterval(attempt, 10000),
@@ -535,7 +543,7 @@ export default function App() {
       setCursors({});
       setDrag({});
     };
-  }, [s.doc.id]);
+  }, [s.doc.id, flush, writing]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -548,9 +556,8 @@ export default function App() {
           { zoom: 1.1 },
         );
       } else if (
-        p.viewport.zoom === 1 &&
-        p.viewport.x === 0 &&
-        p.viewport.y === 0
+        compactScreen.matches ||
+        (p.viewport.zoom === 1 && p.viewport.x === 0 && p.viewport.y === 0)
       )
         rf.fitView({ padding: 0.23, maxZoom: 1.1 });
       else rf.setViewport(p.viewport);
@@ -558,9 +565,51 @@ export default function App() {
     return () => clearTimeout(t);
   }, [p.id, s.doc.id, viewRequest]);
 
-  const fit = () => rf.fitView({ padding: 0.23, maxZoom: 1.1, duration: 250 });
+  const fit = () => rf.fitView({ padding: 0.23, maxZoom: 1.1, duration: 220 });
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    let width = element.clientWidth,
+      height = element.clientHeight;
+    let timer: number;
+    const resize = new ResizeObserver(() => {
+      if (width === element.clientWidth && height === element.clientHeight)
+        return;
+      const oldWidth = width,
+        oldHeight = height;
+      width = element.clientWidth;
+      height = element.clientHeight;
+      if (Math.abs(width - oldWidth) < 24 && Math.abs(height - oldHeight) < 100)
+        return;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (
+          current().nodes.length &&
+          !dragging.current &&
+          !focusTarget.current &&
+          !DOCKED_PANELS.has(panel)
+        )
+          void rf.fitView({ padding: 0.23, maxZoom: 1.1 });
+      }, 90);
+    });
+    resize.observe(element);
+    return () => {
+      clearTimeout(timer);
+      resize.disconnect();
+    };
+  }, [rf, panel]);
 
   const runAutoLayout = (dir: "TB" | "LR") => {
+    if (
+      p.nodes.some((n) =>
+        p.layers.some((l) => l.id === n.data.layer && (l.locked || !l.visible)),
+      )
+    ) {
+      message.info(
+        "Hãy hiện và mở khóa các lớp cần sắp xếp trước khi bố trí toàn trang.",
+      );
+      return;
+    }
     s.pageEdit((pg) => layout(pg, dir));
     setTimeout(fit, 70);
   };
@@ -577,7 +626,7 @@ export default function App() {
   ) => {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
-      message.info("Show and unlock a layer to add blocks.");
+      message.info("Hãy hiện và mở khóa một lớp trước khi thêm khối.");
       return;
     }
     const rect = canvas.current!.getBoundingClientRect(),
@@ -650,16 +699,24 @@ export default function App() {
             const existing = new Set(
               page.edges
                 .filter((e) => e.source === src.id)
-                .map((e) => String(e.label ?? "").trim().toLowerCase()),
+                .map((e) =>
+                  String(e.label ?? "")
+                    .trim()
+                    .toLowerCase(),
+                ),
             );
-            if (sh === "left" && !existing.has("no")) {
-              lbl = "No";
+            if (
+              sh === "left" &&
+              !existing.has("no") &&
+              !existing.has("không")
+            ) {
+              lbl = "Không";
               sem = "error";
-            } else if (!existing.has("yes")) {
-              lbl = "Yes";
+            } else if (!existing.has("yes") && !existing.has("có")) {
+              lbl = "Có";
               sem = "success";
-            } else if (!existing.has("no")) {
-              lbl = "No";
+            } else if (!existing.has("no") && !existing.has("không")) {
+              lbl = "Không";
               sem = "error";
             }
           }
@@ -692,7 +749,16 @@ export default function App() {
   const duplicate = useCallback(() => {
     const st = useFlowStore.getState();
     if (!st.selected.length) return;
-    const ids = new Map(st.selected.map((id) => [id, uid()]));
+    const pg = current();
+    const editable = new Set(
+      pg.layers.filter((l) => l.visible && !l.locked).map((l) => l.id),
+    );
+    const ids = new Map(
+      pg.nodes
+        .filter((n) => st.selected.includes(n.id) && editable.has(n.data.layer))
+        .map((n) => [n.id, uid()]),
+    );
+    if (!ids.size) return;
     st.pageEdit((p) => {
       p.nodes.push(
         ...p.nodes
@@ -723,10 +789,17 @@ export default function App() {
       panel === "templates" ||
       panel === "find" ||
       panel === "workspace" ||
+      panel === "history" ||
       panel === "shortcuts" ||
       !!mobilePane;
 
     const key = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        document.querySelector(".ant-modal-wrap:not([style*='display: none'])")
+      )
+        return;
       if (panel === "find" && e.key === "Escape") {
         e.preventDefault();
         setPanel("");
@@ -761,16 +834,36 @@ export default function App() {
         return;
       }
 
-      if ((e.key === "Tab" || e.key === "/") && !ctrl && !isModalPanel && !menu) {
-        if (!(e.target as HTMLElement)?.closest?.("button,a")) {
-          e.preventDefault();
-          openCanvasQuickInsert();
-          return;
-        }
+      if (e.key === "/" && !ctrl && !isModalPanel && !menu) {
+        e.preventDefault();
+        openCanvasQuickInsert();
+        return;
       }
 
       if (isModalPanel || menu || quickPicker) return;
 
+      if (!ctrl && !e.altKey) {
+        if (k === "h" || k === "v") {
+          e.preventDefault();
+          setHand(k === "h");
+          return;
+        }
+        if (k === "f") {
+          e.preventDefault();
+          if (!compact) toggleFocus();
+          return;
+        }
+        if (e.shiftKey && e.code === "Digit1") {
+          e.preventDefault();
+          void fit();
+          return;
+        }
+        if (e.key === "?") {
+          e.preventDefault();
+          setPanel("shortcuts");
+          return;
+        }
+      }
       if (ctrl && ["a", "c", "x", "v"].includes(k)) {
         e.preventDefault();
         if (k === "a") selectAll();
@@ -790,6 +883,8 @@ export default function App() {
         if (edgeEdit) setEdgeEdit(null);
         else if (s.selected.length || s.edgeId) s.select([]);
         else if (panel) setPanel("");
+        else if (hand) setHand(false);
+        else if (focusMode) setFocusMode(false);
       }
     };
 
@@ -819,6 +914,9 @@ export default function App() {
     menu,
     quickPicker,
     openCanvasQuickInsert,
+    compact,
+    hand,
+    focusMode,
   ]);
 
   useEffect(() => {
@@ -859,91 +957,89 @@ export default function App() {
     [sim.visitedEdges],
   );
 
-  const nodes = useMemo(
-    () => {
-      const previous = nodeCache.current;
-      const next = new Map<string, FNode>();
-      const built = visiblePage.nodes.map((n) => {
-        const layer = p.layers.find((l) => l.id === n.data.layer);
-        const isActive = sim.activeNode === n.id;
-        const isVisited = !isActive && visitedNodeSet.has(n.id);
-        const hasIssue = panel === "validate" && issueNodeIds.has(n.id);
-        let data = n.data;
-        if (dark && n.data.fill === colors[n.data.shape][0]) {
-          let cached = darkDataCache.current.get(n.data);
-          if (!cached) {
-            cached = { ...n.data, fill: darkFills[n.data.shape] };
-            darkDataCache.current.set(n.data, cached);
-          }
-          data = cached;
+  const nodes = useMemo(() => {
+    const previous = nodeCache.current;
+    const next = new Map<string, FNode>();
+    const built = visiblePage.nodes.map((n) => {
+      const layer = p.layers.find((l) => l.id === n.data.layer);
+      const isActive = sim.activeNode === n.id;
+      const isVisited = !isActive && visitedNodeSet.has(n.id);
+      const hasIssue = panel === "validate" && issueNodeIds.has(n.id);
+      let data = n.data;
+      if (dark && n.data.fill === colors[n.data.shape][0]) {
+        let cached = darkDataCache.current.get(n.data);
+        if (!cached) {
+          cached = { ...n.data, fill: darkFills[n.data.shape] };
+          darkDataCache.current.set(n.data, cached);
         }
-        return {
-          ...n,
-          ...(measuredRef.current[n.id]
-            ? { measured: measuredRef.current[n.id] }
-            : {}),
-          data,
-          position: drag[n.id] ?? n.position,
-          width: sizing[n.id]?.width ?? n.width,
-          height: sizing[n.id]?.height ?? n.height,
-          selected: s.selected.includes(n.id),
-          hidden: layer?.visible === false,
-          draggable: !present && !layer?.locked,
-          connectable: !present && !layer?.locked,
-          // Groups must stay behind everything they contain, even while they
-          // are selected: React Flow adds +1000 to a selected node's z-index,
-          // so a plain -1 became 999 and the group's opaque fill hid every
-          // child block (and the first part of their wires) inside it.
-          zIndex: n.data.shape === "group" ? -1001 : isActive ? 5 : undefined,
-          className:
-            (dark && n.data.fill === colors[n.data.shape][0]
-              ? "dark-shape "
-              : "") +
-            (hasIssue ? "has-val-issue " : "") +
-            (isActive ? "sim-active" : isVisited ? "sim-visited" : ""),
-        };
-      });
-      // Reuse the previous object for untouched nodes so React Flow does not
-      // re-render every node while one node is being dragged or resized.
-      const result = built.map((n) => {
-        const old = previous.get(n.id);
-        const same =
-          old &&
-          old.position.x === n.position.x &&
-          old.position.y === n.position.y &&
-          old.width === n.width &&
-          old.height === n.height &&
-          old.selected === n.selected &&
-          old.hidden === n.hidden &&
-          old.draggable === n.draggable &&
-          old.connectable === n.connectable &&
-          old.zIndex === n.zIndex &&
-          old.className === n.className &&
-          old.data === n.data &&
-          old.measured?.width === n.measured?.width &&
-          old.measured?.height === n.measured?.height &&
-          old.type === n.type;
-        const value = (same ? old : n) as FNode;
-        next.set(value.id, value);
-        return value;
-      });
-      nodeCache.current = next;
-      return result;
-    },
-    [
-      present,
-      dark,
-      p,
-      visiblePage,
-      drag,
-      sizing,
-      s.selected,
-      sim.activeNode,
-      visitedNodeSet,
-      panel,
-      issueNodeIds,
-    ],
-  );
+        data = cached;
+      }
+      return {
+        ...n,
+        ...(measuredRef.current[n.id]
+          ? { measured: measuredRef.current[n.id] }
+          : {}),
+        data,
+        position: drag[n.id] ?? n.position,
+        width: sizing[n.id]?.width ?? n.width,
+        height: sizing[n.id]?.height ?? n.height,
+        selected: s.selected.includes(n.id),
+        hidden: layer?.visible === false,
+        draggable: !present && !panning && !layer?.locked,
+        connectable: !present && !layer?.locked,
+        // Groups must stay behind everything they contain, even while they
+        // are selected: React Flow adds +1000 to a selected node's z-index,
+        // so a plain -1 became 999 and the group's opaque fill hid every
+        // child block (and the first part of their wires) inside it.
+        zIndex: n.data.shape === "group" ? -1001 : isActive ? 5 : undefined,
+        className:
+          (dark && n.data.fill === colors[n.data.shape][0]
+            ? "dark-shape "
+            : "") +
+          (hasIssue ? "has-val-issue " : "") +
+          (isActive ? "sim-active" : isVisited ? "sim-visited" : ""),
+      };
+    });
+    // Reuse the previous object for untouched nodes so React Flow does not
+    // re-render every node while one node is being dragged or resized.
+    const result = built.map((n) => {
+      const old = previous.get(n.id);
+      const same =
+        old &&
+        old.position.x === n.position.x &&
+        old.position.y === n.position.y &&
+        old.width === n.width &&
+        old.height === n.height &&
+        old.selected === n.selected &&
+        old.hidden === n.hidden &&
+        old.draggable === n.draggable &&
+        old.connectable === n.connectable &&
+        old.zIndex === n.zIndex &&
+        old.className === n.className &&
+        old.data === n.data &&
+        old.measured?.width === n.measured?.width &&
+        old.measured?.height === n.measured?.height &&
+        old.type === n.type;
+      const value = (same ? old : n) as FNode;
+      next.set(value.id, value);
+      return value;
+    });
+    nodeCache.current = next;
+    return result;
+  }, [
+    present,
+    panning,
+    dark,
+    p,
+    visiblePage,
+    drag,
+    sizing,
+    s.selected,
+    sim.activeNode,
+    visitedNodeSet,
+    panel,
+    issueNodeIds,
+  ]);
 
   const hiddenIds = useMemo(() => {
     const layers = new Set(p.layers.filter((l) => !l.visible).map((l) => l.id));
@@ -1044,16 +1140,30 @@ export default function App() {
             if (moved.has(o.id) || hiddenIds.has(o.id)) continue;
             const ow = o.width ?? 176,
               oh = o.height ?? 56;
-            for (const line of [o.position.x, o.position.x + ow / 2, o.position.x + ow])
+            for (const line of [
+              o.position.x,
+              o.position.x + ow / 2,
+              o.position.x + ow,
+            ])
               for (const a of xa) {
                 const delta = line - a;
-                if (Math.abs(delta) <= tol && (!bx || Math.abs(delta) < Math.abs(bx.delta)))
+                if (
+                  Math.abs(delta) <= tol &&
+                  (!bx || Math.abs(delta) < Math.abs(bx.delta))
+                )
                   bx = { line, delta };
               }
-            for (const line of [o.position.y, o.position.y + oh / 2, o.position.y + oh])
+            for (const line of [
+              o.position.y,
+              o.position.y + oh / 2,
+              o.position.y + oh,
+            ])
               for (const a of ya) {
                 const delta = line - a;
-                if (Math.abs(delta) <= tol && (!by || Math.abs(delta) < Math.abs(by.delta)))
+                if (
+                  Math.abs(delta) <= tol &&
+                  (!by || Math.abs(delta) < Math.abs(by.delta))
+                )
                   by = { line, delta };
               }
           }
@@ -1124,8 +1234,7 @@ export default function App() {
           finished.push({ id: c.id, ...dim });
         }
       }
-      if (Object.keys(live).length)
-        setSizing((old) => ({ ...old, ...live }));
+      if (Object.keys(live).length) setSizing((old) => ({ ...old, ...live }));
       if (finished.length) {
         s.pageEdit((pg) => {
           for (const f of finished) {
@@ -1188,6 +1297,8 @@ export default function App() {
   }
 
   const toggle = (v: string) => {
+    setMobilePane("");
+    if (DOCKED_PANELS.has(v)) setFocusMode(false);
     if (v === "simulate") setSimRequest(0);
     setPanel(panel === v ? "" : v);
   };
@@ -1258,7 +1369,7 @@ export default function App() {
       const locked = p.layers.find((l) => l.id === n.data.layer)?.locked;
       return [
         item(
-          "Edit label",
+          "Sửa nhãn",
           () =>
             document
               .querySelector(
@@ -1269,7 +1380,7 @@ export default function App() {
           <Pencil size={14} />,
         ),
         group(
-          "Change block type",
+          "Đổi loại khối",
           shapes.map((shape) =>
             item(names[shape], () =>
               s.pageEdit((pg) => {
@@ -1293,7 +1404,7 @@ export default function App() {
           <Shapes size={14} />,
         ),
         item(
-          "Simulate from here",
+          "Mô phỏng từ đây",
           () => {
             s.select([n.id]);
             setSimRequest((i) => i + 1);
@@ -1302,11 +1413,11 @@ export default function App() {
           n.data.shape === "group",
           <Play size={14} />,
         ),
-        item("Copy", () => copySelection(), false, <Copy size={14} />),
-        item("Cut", () => copySelection(true), locked, <Scissors size={14} />),
-        item("Duplicate", duplicate, locked, <CopyPlus size={14} />),
+        item("Sao chép", () => copySelection(), false, <Copy size={14} />),
+        item("Cắt", () => copySelection(true), locked, <Scissors size={14} />),
+        item("Nhân bản", duplicate, locked, <CopyPlus size={14} />),
         group(
-          "Move to layer",
+          "Chuyển đến lớp",
           p.layers.map((l) => ({
             ...item(
               l.name,
@@ -1321,7 +1432,7 @@ export default function App() {
           locked,
           <Layers3 size={14} />,
         ),
-        item("Delete", removeSelection, locked, <Trash2 size={14} />),
+        item("Xóa", removeSelection, locked, <Trash2 size={14} />),
       ];
     }
     if (line) {
@@ -1330,10 +1441,15 @@ export default function App() {
       const curMeta = (line.data ?? {}) as EdgeMeta;
       return [
         item(
-          "Insert step here",
+          "Chèn bước vào đây",
           () =>
             s.pageEdit((pg) => {
-              const step = node("process", "Process", pos.x - 88, pos.y - 28);
+              const step = node(
+                "process",
+                "Bước xử lý",
+                pos.x - 88,
+                pos.y - 28,
+              );
               step.data.layer = layer!.id;
               pg.nodes.push(step);
               const original = pg.edges.find((e) => e.id === line.id)!;
@@ -1351,7 +1467,7 @@ export default function App() {
           <PlusCircle size={14} />,
         ),
         group(
-          "Connection type",
+          "Loại kết nối",
           (Object.keys(EDGE_SEMANTICS) as EdgeSemantic[]).map((sem) =>
             item(EDGE_SEMANTICS[sem].label, () =>
               change((e) => applyEdgeSemantic(e, sem)),
@@ -1361,7 +1477,7 @@ export default function App() {
           <Sparkles size={14} />,
         ),
         group(
-          "Quick label",
+          "Nhãn nhanh",
           POPOVER_EDGE_CHIPS.map(([v, sem]) =>
             item(v, () =>
               change((e) => {
@@ -1370,20 +1486,18 @@ export default function App() {
               }),
             ),
           ).concat(
-            item("Custom…", () => openEdgeEditor(line, menu.x, menu.y)),
+            item("Tùy chỉnh…", () => openEdgeEditor(line, menu.x, menu.y)),
           ),
           false,
           <Tag size={14} />,
         ),
         item(
-          curMeta.bidirectional
-            ? "Single-direction (→)"
-            : "Two-way sync (↔)",
+          curMeta.bidirectional ? "Một chiều (→)" : "Đồng bộ hai chiều (↔)",
           () =>
             change((e) =>
               applyEdgeSemantic(
                 e,
-                ((e.data as EdgeMeta | undefined)?.semantic ?? "default"),
+                (e.data as EdgeMeta | undefined)?.semantic ?? "default",
                 !curMeta.bidirectional,
               ),
             ),
@@ -1391,7 +1505,7 @@ export default function App() {
           <Repeat size={14} />,
         ),
         item(
-          "Reverse direction",
+          "Đảo chiều",
           () =>
             change((e) => {
               [e.source, e.target] = [e.target, e.source];
@@ -1404,7 +1518,7 @@ export default function App() {
           <ArrowLeftRight size={14} />,
         ),
         group(
-          "Route",
+          "Kiểu đường nối",
           ["SmoothStep", "Straight", "Bezier"].map((v) =>
             item(v, () =>
               change((e) => {
@@ -1415,39 +1529,34 @@ export default function App() {
           false,
           <Spline size={14} />,
         ),
-        item(
-          "Delete connection",
-          removeSelection,
-          false,
-          <Trash2 size={14} />,
-        ),
+        item("Xóa kết nối", removeSelection, false, <Trash2 size={14} />),
       ];
     }
     return [
       group(
-        "Add block",
+        "Thêm khối",
         shapes.map((shape) => item(names[shape], () => add(shape, pos))),
         !layer,
         <Plus size={14} />,
       ),
       item(
-        "Paste here",
+        "Dán vào đây",
         () => pasteSelection(pos),
         !s.clipboard.nodes.length || !layer,
         <ClipboardPaste size={14} />,
       ),
-      item("Select all", selectAll, false, <CheckSquare size={14} />),
+      item("Chọn tất cả", selectAll, false, <CheckSquare size={14} />),
       group(
-        "Auto-layout",
+        "Tự sắp xếp",
         [
           item(
-            "Vertical (TB)",
+            "Dọc (TB)",
             () => runAutoLayout("TB"),
             false,
             <ArrowDown size={14} />,
           ),
           item(
-            "Horizontal (LR)",
+            "Ngang (LR)",
             () => runAutoLayout("LR"),
             false,
             <ArrowRight size={14} />,
@@ -1456,7 +1565,7 @@ export default function App() {
         false,
         <Network size={14} />,
       ),
-      item("Fit view", fit, false, <Scan size={14} />),
+      item("Vừa khung (Shift 1)", fit, false, <Scan size={14} />),
     ];
   }
   const palette = (
@@ -1473,33 +1582,31 @@ export default function App() {
   const inspector = (
     <PropertiesInspector
       page={p}
-      settings={settings}
-      configure={(v) => configure({ ...settings, ...v })}
+      settings={{ ...settings, map: showMap }}
+      configure={(v) =>
+        v.map !== undefined
+          ? toggleMap(v.map)
+          : configure({ ...settings, ...v })
+      }
       onCollapse={!compact ? () => showInspector(false) : undefined}
       onDuplicate={duplicate}
     />
   );
 
-  const SaveIcon =
-    status === "Saved"
-      ? CircleCheck
-      : status === "Saving"
-        ? CloudUpload
-        : status === "Saved locally"
-          ? CloudOff
-          : TriangleAlert;
-
-  const saveBadge = (
-    <span className="save-status" data-status={status} role="status">
-      <SaveIcon size={14} />
-      {status}
-    </span>
-  );
+  function presentDiagram() {
+    setPresent(true);
+    setMenu(null);
+    setQuickPicker(null);
+    setPanel("");
+    setMobilePane("");
+    s.select([]);
+    requestAnimationFrame(fit);
+  }
 
   function startFlow(kind: StarterKind) {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
-      message.info("Show and unlock a layer to add a starter flow.");
+      message.info("Hãy hiện và mở khóa một lớp để thêm luồng mẫu.");
       return;
     }
     s.pageEdit((pg) => addStarter(pg, kind, layer.id));
@@ -1511,21 +1618,56 @@ export default function App() {
     if (!f) return;
     try {
       const raw = await f.text();
+      if (useFlowStore.getState().doc.id !== s.doc.id) return;
       if (/\.json$/i.test(f.name)) {
         const d = JSON.parse(raw);
-        s.open({
-          projectId: s.doc.projectId,
-          id: uid(),
-          title: String(d.title || f.name).slice(0, 200),
-          pages: parsePages(d.pages ?? JSON.parse(d.pagesJson)),
-        });
+        const pages = parsePages(d.pages ?? JSON.parse(d.pagesJson));
+        const title = (
+          (typeof d.title === "string" && d.title.trim()) ||
+          f.name
+        ).slice(0, 200);
+        if (!(await flush())) {
+          message.warning("Hãy đồng bộ sơ đồ hiện tại trước khi nhập.");
+          return;
+        }
+        const current = useFlowStore.getState().doc;
+        try {
+          const imported = await createDiagram(title, pages, current.projectId);
+          if (useFlowStore.getState().doc !== current) {
+            message.info(
+              "Đã nhập tệp vào dự án và giữ lại sơ đồ đang chỉnh sửa.",
+            );
+            return;
+          }
+          s.open(imported);
+        } catch {
+          message.error(
+            "Không thể tạo sơ đồ từ tệp này. Hãy kiểm tra nội dung và kết nối.",
+          );
+          return;
+        }
       } else {
-        s.pageEdit((pg) => fromMermaid(raw, pg));
-        setTimeout(fit, 60);
+        const imported = blank(
+          f.name.replace(/\.[^.]*$/, "").slice(0, 150) || "Mermaid",
+        );
+        fromMermaid(raw, imported);
+        s.edit((d) => d.pages.push(imported));
+        s.switchPage(imported.id);
       }
-      message.success("Imported " + f.name);
+      setPanel("");
+      message.success(
+        /\.json$/i.test(f.name)
+          ? "Đã nhập thành sơ đồ mới."
+          : "Đã thêm trang từ tệp Mermaid.",
+      );
     } catch (e) {
-      message.error(String(e));
+      message.error(
+        e instanceof SyntaxError
+          ? "Tệp JSON không hợp lệ."
+          : e instanceof Error
+            ? e.message.slice(0, 200)
+            : "Không đọc được tệp.",
+      );
     }
   }
 
@@ -1536,7 +1678,102 @@ export default function App() {
     s.selected.length === 1
       ? p.nodes.find((nd) => nd.id === s.selected[0])
       : undefined;
+  const lockedSelection =
+    s.selected.length > 0 &&
+    !p.nodes.some(
+      (n) =>
+        s.selected.includes(n.id) &&
+        p.layers.some((l) => l.id === n.data.layer && l.visible && !l.locked),
+    );
   const hasFlowShapes = p.nodes.some((n) => n.data.shape !== "group");
+  const commands: Command[] = [
+    {
+      title: "Chèn khối nhanh",
+      icon: PlusCircle,
+      keywords: "insert add",
+      shortcut: "/",
+      run: () => {
+        setPanel("");
+        openCanvasQuickInsert();
+      },
+    },
+    {
+      title: "Vừa khung",
+      icon: Scan,
+      keywords: "fit zoom",
+      shortcut: "Shift 1",
+      run: () => {
+        setPanel("");
+        void fit();
+      },
+    },
+    {
+      title: "Thư viện mẫu",
+      icon: LayoutTemplate,
+      keywords: "template",
+      run: () => toggle("templates"),
+    },
+    {
+      title: "Kiểm tra luồng",
+      icon: ShieldCheck,
+      keywords: "validate check",
+      run: () => toggle("validate"),
+    },
+    {
+      title: "Mô phỏng luồng",
+      icon: Play,
+      keywords: "run simulate",
+      run: () => toggle("simulate"),
+    },
+    {
+      title: "Mã Mermaid",
+      icon: Code2,
+      keywords: "code",
+      run: () => toggle("mermaid"),
+    },
+    {
+      title: "Lịch sử phiên bản",
+      icon: History,
+      keywords: "history snapshot version",
+      run: () => toggle("history"),
+    },
+    {
+      title: "Trình chiếu",
+      icon: Presentation,
+      keywords: "presentation",
+      run: presentDiagram,
+    },
+    {
+      title: "Chuyển sơ đồ",
+      icon: FileStack,
+      keywords: "workspace",
+      run: () => toggle("workspace"),
+    },
+    {
+      title: dark ? "Giao diện sáng" : "Giao diện tối",
+      icon: SlidersHorizontal,
+      keywords: "theme dark light",
+      run: () => {
+        setPanel("");
+        toggleTheme();
+      },
+    },
+    {
+      title: "Phím tắt",
+      icon: Keyboard,
+      keywords: "shortcuts",
+      shortcut: "?",
+      run: () => toggle("shortcuts"),
+    },
+  ];
+  if (!compact)
+    commands.push({
+      title: focusMode ? "Thoát tập trung" : "Chế độ tập trung",
+      icon: Maximize2,
+      keywords: "focus",
+      shortcut: "F",
+      run: toggleFocus,
+    });
 
   return (
     <Layout
@@ -1585,287 +1822,200 @@ export default function App() {
           }}
         />
       )}
-      <Layout.Header className="header">
-        <div className="brand">
-          <span className="logo">
-            <img src="/icon.png" alt="DBI" width={29} height={29} />
-          </span>
-          <span className="brand-name">Flow Studio</span>
-        </div>
-        <a
-          className="workspace-link"
-          href={"/projects/" + (s.doc.projectId || "")}
-          onClick={async (e) => {
-            e.preventDefault();
-            if (await flush())
-              location.assign("/projects/" + (s.doc.projectId || ""));
-          }}
-        >
-          ← {s.doc.projectName || "Dự án"}
-        </a>
-        <i className="divider" />
-        <Tool
-          title="Switch diagram in project"
-          active={panel === "workspace"}
-          onClick={() => {
-            void flush();
-            toggle("workspace");
-          }}
-        >
-          <FolderOpen size={16} />
-        </Tool>
-        <span className="crumb-slash">/</span>
-        <Typography.Text
-          className="doc-title"
-          editable={{
-            triggerType: ["text"],
-            maxLength: 200,
-            onChange: (v) => {
-              if (v.trim()) s.edit((d) => (d.title = v.trim()));
-            },
-          }}
-        >
-          {s.doc.title}
-        </Typography.Text>
-        {!compact && saveBadge}
-        <div className="header-right">
-          <Tool
-            title="Templates gallery"
-            active={panel === "templates"}
-            onClick={() => toggle("templates")}
-          >
-            <LayoutTemplate size={16} />
+      <EditorHeader
+        status={status}
+        save={flush}
+        compact={compact}
+        panel={panel}
+        toggle={toggle}
+        present={presentDiagram}
+        importFile={() => file.current?.click()}
+      />
+
+      <section className="editor-tools" aria-label="Chỉnh sửa sơ đồ">
+        <div className="command-bar" role="toolbar" aria-label="Công cụ sơ đồ">
+          {!compact && (
+            <>
+              <Tool
+                title="Chọn (V)"
+                active={!panning}
+                onClick={() => setHand(false)}
+              >
+                <MousePointer2 size={16} />
+              </Tool>
+              <Tool
+                title="Di chuyển (H)"
+                active={panning}
+                onClick={() => setHand(true)}
+              >
+                <Hand size={16} />
+              </Tool>
+              <i className="divider" />
+            </>
+          )}
+          <Tool title="Chèn khối nhanh (/)" onClick={openCanvasQuickInsert}>
+            <PlusCircle size={16} />
+            <span className="cmd-label">Thêm khối</span>
           </Tool>
           <Tool
-            title="Presentation mode"
-            onClick={() => {
-              setPresent(true);
-              setMenu(null);
-              setQuickPicker(null);
-              setPanel("");
-              setMobilePane("");
-              s.select([]);
-              requestAnimationFrame(fit);
-            }}
+            title="Hoàn tác (Ctrl Z)"
+            disabled={!s.past.length}
+            onClick={() => s.undo()}
           >
-            <Presentation size={16} />
+            <Undo2 size={16} />
           </Tool>
           <Tool
-            title="Mermaid code"
-            active={panel === "mermaid"}
-            onClick={() => toggle("mermaid")}
+            title="Làm lại (Ctrl Y)"
+            disabled={!s.future.length}
+            onClick={() => s.undo(true)}
           >
-            <Code2 size={16} />
+            <Redo2 size={16} />
           </Tool>
-          <Tool
-            title="Version history"
-            active={panel === "history"}
-            onClick={() => toggle("history")}
-          >
-            <History size={16} />
-          </Tool>
-          <Tool
-            title={dark ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={toggleTheme}
-          >
-            {dark ? <Sun size={16} /> : <Moon size={16} />}
-          </Tool>
+          <i className="divider" />
           <Dropdown
             trigger={["click"]}
             menu={{
               items: [
                 {
-                  key: "png",
-                  icon: <ImageIcon size={14} />,
-                  label: "Export PNG image",
+                  key: "TB",
+                  icon: <ArrowDown size={14} />,
+                  label: "Dọc từ trên xuống",
                 },
                 {
-                  key: "svg",
-                  icon: <FileCode2 size={14} />,
-                  label: "Export SVG image",
-                },
-                {
-                  key: "json",
-                  icon: <FileJson size={14} />,
-                  label: "Export JSON workspace",
-                },
-                {
-                  key: "mmd",
-                  icon: <Code2 size={14} />,
-                  label: "Export Mermaid code",
-                },
-                { type: "divider" },
-                {
-                  key: "png-transparent",
-                  icon: <ImageIcon size={14} />,
-                  label: "PNG (transparent)",
-                },
-                {
-                  key: "svg-transparent",
-                  icon: <FileCode2 size={14} />,
-                  label: "SVG (transparent)",
-                },
-                { type: "divider" },
-                {
-                  key: "import",
-                  icon: <Upload size={14} />,
-                  label: "Import JSON / Mermaid…",
+                  key: "LR",
+                  icon: <ArrowRight size={14} />,
+                  label: "Ngang từ trái sang phải",
                 },
               ],
-              onClick: ({ key }) =>
-                key === "import"
-                  ? file.current?.click()
-                  : void download(key, s.doc, p).catch((e) =>
-                      message.error(String(e)),
-                    ),
+              onClick: ({ key }) => runAutoLayout(key as "TB" | "LR"),
             }}
           >
-            <Tooltip title="Export / Import" mouseEnterDelay={0.45}>
-              <Button
-                type="primary"
-                aria-label="Export or import"
-                className="export-menu icon-export-btn"
-                icon={<Download size={16} />}
+            <Tooltip title="Tự sắp xếp" mouseEnterDelay={0.45}>
+              <button
+                type="button"
+                className="tool icon-dropdown-btn"
+                aria-label="Tự sắp xếp"
               >
-                <ChevronDown size={12} />
-              </Button>
+                <Network size={16} />
+                <span className="cmd-label">Sắp xếp</span>
+                <ChevronDown size={11} />
+              </button>
             </Tooltip>
           </Dropdown>
-        </div>
-        <Account />
-      </Layout.Header>
-
-      <div className="command-bar">
-        <Tool
-          title="Quick insert block (Tab or /)"
-          onClick={openCanvasQuickInsert}
-        >
-          <PlusCircle size={16} />
-        </Tool>
-        <Tool
-          title="Undo (Ctrl Z)"
-          disabled={!s.past.length}
-          onClick={() => s.undo()}
-        >
-          <Undo2 size={16} />
-        </Tool>
-        <Tool
-          title="Redo (Ctrl Y)"
-          disabled={!s.future.length}
-          onClick={() => s.undo(true)}
-        >
-          <Redo2 size={16} />
-        </Tool>
-        <i className="divider" />
-        <Dropdown
-          trigger={["click"]}
-          menu={{
-            items: [
-              {
-                key: "TB",
-                icon: <ArrowDown size={14} />,
-                label: "Vertical (Top to bottom)",
-              },
-              {
-                key: "LR",
-                icon: <ArrowRight size={14} />,
-                label: "Horizontal (Left to right — ideal for APIs)",
-              },
-            ],
-            onClick: ({ key }) => runAutoLayout(key as "TB" | "LR"),
-          }}
-        >
-          <Tooltip title="Auto-layout tidy up" mouseEnterDelay={0.45}>
+          <Tooltip
+            title={
+              hasFlowShapes
+                ? pageIssues.length
+                  ? `Kiểm tra (${pageIssues.length} vấn đề)`
+                  : "Không phát hiện lỗi"
+                : "Kiểm tra luồng"
+            }
+            mouseEnterDelay={0.45}
+          >
             <button
               type="button"
-              className="tool icon-dropdown-btn"
-              aria-label="Auto-layout"
+              className={
+                "tool validate-btn " + (panel === "validate" ? "active" : "")
+              }
+              aria-pressed={panel === "validate"}
+              aria-label="Kiểm tra luồng"
+              onClick={() => toggle("validate")}
             >
-              <Network size={16} />
-              <ChevronDown size={11} />
+              <ShieldCheck size={16} />
+              <span className="cmd-label">Kiểm tra</span>
+              {hasFlowShapes && (
+                <em
+                  className={
+                    "val-dot " + (pageIssues.length ? "has-issues" : "ok")
+                  }
+                >
+                  {pageIssues.length > 0 ? pageIssues.length : ""}
+                </em>
+              )}
             </button>
           </Tooltip>
-        </Dropdown>
-        <Tooltip
-          title={
-            hasFlowShapes
-              ? pageIssues.length
-                ? `Validate flow (${pageIssues.length} issues)`
-                : "Validate flow (No issues)"
-              : "Validate flow"
-          }
-          mouseEnterDelay={0.45}
-        >
+          <div className="grow" />
           <button
             type="button"
-            className={
-              "tool validate-btn " + (panel === "validate" ? "active" : "")
-            }
-            aria-pressed={panel === "validate"}
-            aria-label="Validate flow"
-            onClick={() => toggle("validate")}
+            className={"find-tool" + (panel === "find" ? " active" : "")}
+            aria-label={`Tìm khối và lệnh (${findShortcut})`}
+            onClick={() => setPanel("find")}
           >
-            <ShieldCheck size={16} />
-            {hasFlowShapes && (
-              <em
-                className={
-                  "val-dot " + (pageIssues.length ? "has-issues" : "ok")
-                }
-              >
-                {pageIssues.length > 0 ? pageIssues.length : ""}
-              </em>
-            )}
+            <Search size={14} />
+            <span>Tìm khối hoặc lệnh</span>
+            <kbd>{findShortcut}</kbd>
           </button>
-        </Tooltip>
-        <div className="grow" />
-        <button
-          type="button"
-          className={"find-tool" + (panel === "find" ? " active" : "")}
-          aria-label={`Find a block (${findShortcut})`}
-          onClick={() => setPanel("find")}
-        >
-          <Search size={14} />
-          <span>Find block / API</span>
-          <kbd>{findShortcut}</kbd>
-        </button>
-        <Tooltip
-          title={panel === "simulate" ? "Stop simulation" : "Dry-run simulate flow"}
-          mouseEnterDelay={0.45}
-        >
-          <button
-            type="button"
-            className={
-              "sim-btn sim-btn-wide" + (panel === "simulate" ? " active" : "")
+          <Tooltip
+            title={
+              panel === "simulate" ? "Dừng mô phỏng" : "Mô phỏng từng bước"
             }
-            aria-label={
-              panel === "simulate" ? "Stop simulation" : "Simulate flow"
-            }
-            onClick={() => toggle("simulate")}
+            placement="bottom"
+            mouseEnterDelay={0.45}
           >
-            {panel === "simulate" ? (
-              <StopIcon size={14} fill="currentColor" />
-            ) : (
-              <Play size={14} fill="currentColor" />
-            )}
-            <span>{panel === "simulate" ? "Stop" : "Simulate"}</span>
-          </button>
-        </Tooltip>
-        <i className="divider" />
-        <Tool
-          title="Toggle inspector"
-          active={inspect && (compact || !DOCKED_PANELS.has(panel))}
-          onClick={() => showInspector(!inspect)}
-        >
-          <SlidersHorizontal size={16} />
-        </Tool>
-      </div>
-
+            <button
+              type="button"
+              className={
+                "sim-btn sim-btn-wide" + (panel === "simulate" ? " active" : "")
+              }
+              aria-label={
+                panel === "simulate" ? "Dừng mô phỏng" : "Mô phỏng luồng"
+              }
+              onClick={() => toggle("simulate")}
+            >
+              {panel === "simulate" ? (
+                <StopIcon size={14} fill="currentColor" />
+              ) : (
+                <Play size={14} fill="currentColor" />
+              )}
+              <span>{panel === "simulate" ? "Dừng" : "Mô phỏng"}</span>
+            </button>
+          </Tooltip>
+          <i className="divider" />
+          {!compact && (
+            <Tool
+              title={focusMode ? "Thoát tập trung (F)" : "Tập trung (F)"}
+              active={focusMode}
+              onClick={toggleFocus}
+            >
+              {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </Tool>
+          )}
+          <Tool
+            title="Bật hoặc tắt bảng thuộc tính"
+            active={inspect && (compact || !DOCKED_PANELS.has(panel))}
+            onClick={() => showInspector(!inspect)}
+          >
+            <SlidersHorizontal size={16} />
+          </Tool>
+        </div>
+      </section>
+      <SaveFeedback status={status} retry={flush} />
       <Layout className="work" hasSider>
         {!present && !compact && lib && palette}
         <Layout.Content className="center">
           <div
             className={"canvas" + (panning ? " is-panning" : "")}
             ref={canvas}
+            role="tabpanel"
+            id="page-canvas"
+            aria-labelledby={"page-" + p.id}
+            onDoubleClickCapture={(e) => {
+              if (
+                present ||
+                panning ||
+                !(e.target as HTMLElement).classList.contains(
+                  "react-flow__pane",
+                )
+              )
+                return;
+              e.preventDefault();
+              const { clientX: x, clientY: y } = e;
+              setQuickPicker({
+                x,
+                y,
+                flowPos: rf.screenToFlowPosition({ x, y }),
+              });
+            }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -1888,21 +2038,22 @@ export default function App() {
           >
             {present && (
               <div className="present-controls">
-                <Button onClick={() => toggle("simulate")}>Simulate</Button>
+                <Button onClick={() => toggle("simulate")}>Mô phỏng</Button>
                 <Button onClick={() => setPresent(false)}>
-                  Exit presentation
+                  Thoát trình chiếu
                 </Button>
               </div>
             )}
             {!present && !lib && (
               <div className="canvas-lib-toggle">
-                <Tool title="Open library" onClick={() => showLib(true)}>
+                <Tool title="Mở thư viện" onClick={() => showLib(true)}>
                   <PanelLeftOpen size={16} />
                 </Tool>
               </div>
             )}
 
             <ReactFlow<FNode>
+              zoomOnDoubleClick={false}
               onPaneContextMenu={(e) => context(e, {})}
               onNodeContextMenu={(e, n) => context(e, { node: n.id })}
               onEdgeContextMenu={(e, line) => context(e, { edge: line.id })}
@@ -2054,13 +2205,13 @@ export default function App() {
                 connected("Delta", p.id, { positions: {} });
               }}
               onMoveEnd={(event, v) => {
-                if (event) s.setViewport(v);
+                if (event && !present) s.setViewport(v);
               }}
               nodeDragThreshold={2}
               elementsSelectable={!present}
-              panOnDrag={panning || present ? [0, 1] : [1]}
-              nodesDraggable={!panning}
-              selectionOnDrag={!present && !panning}
+              panOnDrag={panning || present || compact ? [0, 1] : [1]}
+              nodesDraggable={!panning && !present}
+              selectionOnDrag={!present && !panning && !compact}
               selectionMode={SelectionMode.Partial}
               connectionLineType={ConnectionLineType.SmoothStep}
               connectionLineStyle={{ stroke: "#2563eb", strokeWidth: 2 }}
@@ -2080,7 +2231,7 @@ export default function App() {
                   color="var(--dot-grid)"
                 />
               )}
-              {!present && settings.map && (
+              {!present && !focusMode && p.nodes.length > 0 && showMap && (
                 <MiniMap
                   pannable
                   zoomable
@@ -2109,32 +2260,42 @@ export default function App() {
                       style={{ left: v.x, top: v.y }}
                     >
                       <MousePointer2 size={17} />
-                      Editor {id.slice(-3)}
+                      Người sửa {id.slice(-3)}
                     </span>
                   ))}
               </ViewportPortal>
             </ReactFlow>
 
-            {p.nodes.length === 0 && (
-              <section className="starter-card" aria-label="Start a flow">
-                <div className="starter-badge">Automation & API Studio</div>
-                <h2>Design your process or integration</h2>
+            {p.nodes.length === 0 && dismissed !== p.id && !present && (
+              <section className="starter-card" aria-label="Bắt đầu sơ đồ">
+                <button
+                  className="dismiss-starter"
+                  aria-label="Ẩn gợi ý"
+                  onClick={() => dismiss(p.id)}
+                >
+                  ×
+                </button>
+                <h2>Bắt đầu sơ đồ</h2>
                 <p>
-                  Model PLC machine sequences, webhook pipelines, and external
-                  partner APIs.
+                  Nhấp đúp vào vùng trống để thêm khối hoặc chọn một luồng bên
+                  dưới.
                 </p>
                 <div className="starter-options">
-                  <button type="button" onClick={() => startFlow("machine")}>
-                    <Cpu size={20} />
-                    <span>PLC / Machine</span>
-                  </button>
-                  <button type="button" onClick={() => startFlow("api")}>
-                    <Globe size={20} />
-                    <span>API & Partner</span>
+                  <button type="button" onClick={() => startFlow("linear")}>
+                    <MoveRight size={20} />
+                    <span>Tuần tự</span>
                   </button>
                   <button type="button" onClick={() => startFlow("decision")}>
                     <GitBranch size={20} />
-                    <span>Decision Flow</span>
+                    <span>Rẽ nhánh</span>
+                  </button>
+                  <button type="button" onClick={() => startFlow("machine")}>
+                    <Cpu size={20} />
+                    <span>Máy PLC</span>
+                  </button>
+                  <button type="button" onClick={() => startFlow("api")}>
+                    <Globe size={20} />
+                    <span>API</span>
                   </button>
                 </div>
                 <div className="starter-footer">
@@ -2143,32 +2304,28 @@ export default function App() {
                     className="starter-gallery-btn"
                     onClick={() => setPanel("templates")}
                   >
-                    <LayoutTemplate size={14} />
-                    Browse full template gallery
+                    <LayoutTemplate size={15} />
+                    Xem tất cả mẫu
                   </button>
-                  {!lib && (
-                    <button
-                      type="button"
-                      className="browse-shapes"
-                      onClick={() => showLib(true)}
-                    >
-                      Open component library
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="browse-shapes"
+                    onClick={() => file.current?.click()}
+                  >
+                    Nhập JSON hoặc Mermaid
+                  </button>
                 </div>
-                <small className="starter-tip">
-                  Tip: Press <kbd>Tab</kbd> on canvas or drag from any node
-                  handle to quick-add blocks
-                </small>
               </section>
             )}
 
-            {panel !== "simulate" &&
+            {!present &&
+              !lockedSelection &&
+              panel !== "simulate" &&
               (s.selected.length > 0 || selectedEdge) && (
                 <div
                   className="alignment"
                   role="toolbar"
-                  aria-label="Selection quick actions"
+                  aria-label="Công cụ vùng chọn"
                 >
                   {s.selected.length > 1 ? (
                     <>
@@ -2186,14 +2343,14 @@ export default function App() {
                           key={i}
                           title={
                             [
-                              "Align left",
-                              "Align center",
-                              "Align right",
-                              "Align top",
-                              "Align middle",
-                              "Align bottom",
-                              "Distribute horizontally",
-                              "Distribute vertically",
+                              "Căn trái",
+                              "Căn giữa theo chiều ngang",
+                              "Căn phải",
+                              "Căn trên",
+                              "Căn giữa theo chiều dọc",
+                              "Căn dưới",
+                              "Chia đều theo chiều ngang",
+                              "Chia đều theo chiều dọc",
                             ][i]
                           }
                           onClick={() => align(i)}
@@ -2203,13 +2360,13 @@ export default function App() {
                       ))}
                       <i className="divider" />
                       <Tool
-                        title="Duplicate selected (Ctrl D)"
+                        title="Nhân bản vùng chọn (Ctrl D)"
                         onClick={duplicate}
                       >
                         <Copy size={14} />
                       </Tool>
                       <Tool
-                        title="Delete selected (Del)"
+                        title="Xóa vùng chọn (Del)"
                         danger
                         onClick={removeSelection}
                       >
@@ -2223,8 +2380,8 @@ export default function App() {
                           <button
                             key={c}
                             type="button"
-                            title={"Fill " + c}
-                            aria-label={"Fill " + c}
+                            title={"Tô màu " + c}
+                            aria-label={"Tô màu " + c}
                             className={
                               singleNode.data.fill.toLowerCase() === c
                                 ? "picked"
@@ -2245,7 +2402,7 @@ export default function App() {
                       <i className="divider" />
                       {singleNode.data.shape !== "group" && (
                         <Tool
-                          title="Simulate from this step"
+                          title="Mô phỏng từ bước này"
                           onClick={() => {
                             setSimRequest((i) => i + 1);
                             setPanel("simulate");
@@ -2254,11 +2411,11 @@ export default function App() {
                           <Play size={14} />
                         </Tool>
                       )}
-                      <Tool title="Duplicate (Ctrl D)" onClick={duplicate}>
+                      <Tool title="Nhân bản (Ctrl D)" onClick={duplicate}>
                         <Copy size={14} />
                       </Tool>
                       <Tool
-                        title="Delete block (Del)"
+                        title="Xóa khối (Del)"
                         danger
                         onClick={removeSelection}
                       >
@@ -2290,7 +2447,8 @@ export default function App() {
                                       const target = pg.edges.find(
                                         (ed) => ed.id === selectedEdge.id,
                                       );
-                                      if (target) applyEdgeSemantic(target, sem);
+                                      if (target)
+                                        applyEdgeSemantic(target, sem);
                                     })
                                   }
                                 />
@@ -2301,13 +2459,13 @@ export default function App() {
                       </div>
                       <i className="divider" />
                       <Tool
-                        title="Edit connection label"
+                        title="Sửa nhãn kết nối"
                         onClick={() => openEdgeEditor(selectedEdge)}
                       >
                         <Tag size={14} />
                       </Tool>
                       <Tool
-                        title="Toggle two-way sync (↔)"
+                        title="Chuyển kết nối một hoặc hai chiều"
                         active={
                           !!(selectedEdge.data as EdgeMeta | undefined)
                             ?.bidirectional
@@ -2331,7 +2489,7 @@ export default function App() {
                         <Repeat size={14} />
                       </Tool>
                       <Tool
-                        title="Toggle animated flow"
+                        title="Bật hoặc tắt hiệu ứng"
                         active={!!selectedEdge.animated}
                         onClick={() =>
                           s.pageEdit((pg) => {
@@ -2345,7 +2503,7 @@ export default function App() {
                         <Sparkles size={14} />
                       </Tool>
                       <Tool
-                        title="Reverse direction"
+                        title="Đảo chiều"
                         onClick={() =>
                           s.pageEdit((pg) => {
                             const target = pg.edges.find(
@@ -2365,7 +2523,7 @@ export default function App() {
                       </Tool>
                       <i className="divider" />
                       <Tool
-                        title="Delete connection (Del)"
+                        title="Xóa kết nối (Del)"
                         danger
                         onClick={removeSelection}
                       >
@@ -2377,72 +2535,39 @@ export default function App() {
               )}
 
             <div className="zoom-strip">
-              <Tool title="Zoom out" onClick={() => rf.zoomOut()}>
+              {compact && (
+                <Tool
+                  title="Di chuyển (H)"
+                  active={panning}
+                  onClick={() => setHand((v) => !v)}
+                >
+                  <Hand size={15} />
+                </Tool>
+              )}
+              <Tool title="Thu nhỏ" onClick={() => rf.zoomOut()}>
                 <Minus size={15} />
               </Tool>
               <Zoom onReset={() => rf.zoomTo(1, { duration: 200 })} />
-              <Tool title="Zoom in" onClick={() => rf.zoomIn()}>
+              <Tool title="Phóng to" onClick={() => rf.zoomIn()}>
                 <Plus size={15} />
               </Tool>
               <i className="divider" />
-              <Tool title="Fit view" onClick={fit}>
+              <Tool title="Vừa khung (Shift 1)" onClick={fit}>
                 <Scan size={15} />
               </Tool>
-              <Tool
-                title="Toggle minimap"
-                active={settings.map}
-                onClick={() => configure({ ...settings, map: !settings.map })}
-              >
-                <MapIcon size={15} />
-              </Tool>
+              {!focusMode && (
+                <Tool
+                  title="Bật hoặc tắt bản đồ thu nhỏ"
+                  active={showMap}
+                  onClick={() => toggleMap(!showMap)}
+                >
+                  <MapIcon size={15} />
+                </Tool>
+              )}
             </div>
           </div>
 
-          <div className="page-tabs">
-            <Tabs
-              type={present ? "card" : "editable-card"}
-              size="small"
-              activeKey={p.id}
-              onChange={s.switchPage}
-              onEdit={(id, action) => {
-                if (action === "add") {
-                  const pg = blank("Page " + (s.doc.pages.length + 1));
-                  s.edit((d) => d.pages.push(pg));
-                  s.switchPage(pg.id);
-                } else if (s.doc.pages.length > 1)
-                  s.edit((d) => (d.pages = d.pages.filter((p) => p.id !== id)));
-              }}
-              items={s.doc.pages.map((pg) => ({
-                key: pg.id,
-                closable: s.doc.pages.length > 1,
-                label: (
-                  <span>
-                    <FileStack size={13} />
-                    <Typography.Text
-                      editable={
-                        present
-                          ? false
-                          : {
-                              triggerType: ["icon"],
-                              onChange: (v) => {
-                                if (v.trim())
-                                  s.edit(
-                                    (d) =>
-                                      (d.pages.find(
-                                        (p) => p.id === pg.id,
-                                      )!.name = v.trim()),
-                                  );
-                              },
-                            }
-                      }
-                    >
-                      {pg.name}
-                    </Typography.Text>
-                  </span>
-                ),
-              }))}
-            />
-          </div>
+          <PageTabs readOnly={present} />
         </Layout.Content>
 
         {!compact && DOCKED_PANELS.has(panel) ? (
@@ -2466,41 +2591,41 @@ export default function App() {
 
       <footer className="statusbar">
         {compact ? (
-          saveBadge
+          <SaveBadge status={status} save={flush} />
         ) : (
           <span>
             {s.selected.length
-              ? `${s.selected.length} selected`
+              ? `Đã chọn ${s.selected.length} khối`
               : s.edgeId
-                ? "Connection selected"
-                : "Ready · Press Tab to quick-add · Hold Space to pan"}
+                ? "Đã chọn đường nối"
+                : "Nhấn / để chèn khối · Giữ Space để di chuyển"}
           </span>
         )}
         <i className="divider" />
         <span>
           <Layers3 size={12} />
-          {p.layers.length} {p.layers.length === 1 ? "layer" : "layers"}
+          {p.layers.length} lớp
         </span>
         <i className="divider" />
         <span>
-          {p.nodes.length} blocks · {p.edges.length} wires
+          {p.nodes.length} khối · {p.edges.length} dây
         </span>
         <div className="grow" />
         <span>
-          Grid <b>{settings.grid} px</b>
+          Lưới <b>{settings.grid} px</b>
         </span>
         <i className="divider" />
         <button
           type="button"
           onClick={() => configure({ ...settings, snap: !settings.snap })}
         >
-          Snap <b>{settings.snap ? "on" : "off"}</b>
+          Căn lưới <b>{settings.snap ? "bật" : "tắt"}</b>
         </button>
         <i className="divider" />
-        <Tooltip title="Keyboard shortcuts">
+        <Tooltip title="Phím tắt">
           <button
             type="button"
-            aria-label="Keyboard shortcuts"
+            aria-label="Phím tắt"
             onClick={() => setPanel("shortcuts")}
           >
             <Keyboard size={14} />
@@ -2511,7 +2636,7 @@ export default function App() {
       {compact && (
         <Drawer
           open={!!mobilePane}
-          title={lib ? "Component Library" : "Inspector"}
+          title={lib ? "Thư viện khối" : "Thuộc tính"}
           placement={lib ? "left" : "right"}
           width="min(300px, 90vw)"
           rootClassName="mobile-pane"
@@ -2523,6 +2648,7 @@ export default function App() {
 
       <ShapeFinder
         open={panel === "find"}
+        commands={commands}
         pages={s.doc.pages}
         close={() => setPanel("")}
         onChoose={(page, node) => {
@@ -2557,7 +2683,7 @@ export default function App() {
           <input
             className="edge-input"
             autoFocus
-            placeholder="Label (e.g. 200 OK, Signal ON, Timeout)…"
+            placeholder="Nhãn kết nối (200 OK, Signal ON…)"
             value={edgeEdit.draft}
             onChange={(ev) =>
               setEdgeEdit({ ...edgeEdit, draft: ev.target.value })

@@ -58,12 +58,14 @@ public sealed class DiagramService(AppDbContext db, DiagramValidator validator, 
         await hub.Clients.Group($"{Owner}:{id}").SendAsync("Saved", doc);
         return doc;
     }
-    public async Task<DiagramVersion> Snapshot(Guid id, string commitMessage)
+    public async Task<DiagramVersion> Snapshot(Guid id, string commitMessage, DateTime? expectedUpdatedAt = null)
     {
         if (string.IsNullOrWhiteSpace(commitMessage) || commitMessage.Length > 300)
             throw new DiagramFailure(400, "Enter a commit message of 1-300 characters.");
         await using var tx = await db.Database.BeginTransactionAsync();
-        var doc = await Documents.Include(d => d.Project).FirstOrDefaultAsync(d => d.Id == id) ?? throw new DiagramFailure(404, "Diagram not found.");
+        var doc = await Documents.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id) ?? throw new DiagramFailure(404, "Diagram not found.");
+        if (expectedUpdatedAt.HasValue && expectedUpdatedAt.Value.ToUniversalTime().Ticks != doc.UpdatedAt.Ticks)
+            throw new DiagramFailure(409, "The diagram changed. Refresh before creating a version.");
         var number = await db.Versions.Where(v => v.DiagramId == id).MaxAsync(v => (int?)v.VersionNumber) ?? 0;
         var version = new DiagramVersion { Id = Guid.NewGuid(), DiagramId = id, VersionNumber = number + 1, CommitMessage = commitMessage.Trim(), PagesJson = doc.PagesJson };
         db.Add(version);

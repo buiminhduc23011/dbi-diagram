@@ -1,10 +1,11 @@
 import { prefix, protect } from "./session";
 import axios from "axios";
-import { parsePages, type Doc } from "../model";
+import { fitNodeSize, parsePages, type Doc } from "../model";
+import { persist, stored, storageKeys } from "./storage";
 export const api = axios.create({
   baseURL: "/api/diagrams",
   headers: { "X-Requested-With": "XMLHttpRequest" },
-  timeout: 5000,
+  timeout: 15000,
 });
 protect(api);
 export type Remote = {
@@ -15,28 +16,68 @@ export type Remote = {
   pagesJson: string;
   updatedAt: string;
 };
-export const decode = (r: Remote): Doc => ({
-  id: r.id,
-  projectId: r.projectId,
-  projectName: r.projectName,
-  title: r.title,
-  pages: parsePages(JSON.parse(r.pagesJson)),
-});
-const serverIds = new Set<string>();
-const key = (id: string) => prefix() + "doc." + id;
-export function cache(d: Doc) {
-  localStorage.setItem(key(d.id), JSON.stringify(d));
-  localStorage.setItem(prefix() + "current", JSON.stringify(d));
+export function decode(r: Remote): Doc {
+  const pages = parsePages(JSON.parse(r.pagesJson));
+  // Normalize before recording the baseline. Opening older files is read-only.
+  for (const page of pages) for (const n of page.nodes) fitNodeSize(n);
+  return {
+    id: r.id,
+    projectId: r.projectId,
+    projectName: r.projectName,
+    title: r.title,
+    pages,
+  };
 }
-export function localDocs(): Doc[] {
-  return Object.keys(localStorage)
-    .filter((k) => k.startsWith(prefix() + "doc."))
-    .map((k) => JSON.parse(localStorage.getItem(k)!));
+const serverIds = new Set<string>();
+const key = (id: string) => prefix() + "draft." + id;
+const revisions = new Map<string, { time: string; base: Doc }>();
+
+function parseCache(value: string | null): Doc | undefined {
+  if (!value) return;
+  try {
+    const d = JSON.parse(value);
+    if (typeof d?.id !== "string" || typeof d.title !== "string") return;
+    parsePages(d.pages);
+    return d;
+  } catch {
+    return;
+  }
+}
+
+export function getDraft(id: string) {
+  return parseCache(stored(key(id)));
+}
+export function discardDraft(d: Doc) {
+  // Do not delete newer edits made during this request, including in another tab.
+  if (stored(key(d.id)) === JSON.stringify(d)) persist(key(d.id), null);
+}
+
+export function cache(d: Doc) {
+  return persist(key(d.id), JSON.stringify(d));
+}
+function localDocs(onlyNew: boolean): Doc[] {
+  const docs = new Map<string, Doc>();
+  const keys = storageKeys();
+  const scope = prefix();
+  for (const kind of onlyNew
+    ? ["doc.", "draft."]
+    : ["synced.", "doc.", "draft."]) {
+    const start = scope + kind;
+    for (const name of keys.filter((k) => k.startsWith(start))) {
+      if (onlyNew && stored(scope + "rev." + name.slice(start.length)))
+        continue;
+      const d = parseCache(stored(name));
+      if (d) docs.set(d.id, d);
+    }
+  }
+  return [...docs.values()];
 }
 export async function list(projectId?: string) {
-  const local = localDocs()
-    .filter((d) => !projectId || d.projectId === projectId)
-    .map(({ id, title }) => ({ id, title }));
+  // Most switches are online. Avoid parsing every cached diagram on that path.
+  const local = (onlyNew = false) =>
+    localDocs(onlyNew)
+      .filter((d) => !projectId || d.projectId === projectId)
+      .map(({ id, title }) => ({ id, title }));
   try {
     const remote = (
       await api.get<{ id: string; title: string }[]>("", {
@@ -46,51 +87,78 @@ export async function list(projectId?: string) {
     remote.forEach((d) => serverIds.add(d.id));
     return [
       ...remote,
-      ...local.filter(
+      ...local(true).filter(
         (d) =>
-          !localStorage.getItem(prefix() + "rev." + d.id) &&
+          !stored(prefix() + "rev." + d.id) &&
           !remote.some((r) => r.id === d.id),
       ),
     ];
   } catch {
-    return local;
+    return local();
   }
 }
 export async function read(id: string) {
   try {
-    const r = (await api.get<Remote>("/" + id)).data;
-    accept(r);
-    return decode(r);
+    const r = (await api.get<Remote>("/" + encodeURIComponent(id))).data;
+    const legacyKey = prefix() + "doc." + r.id;
+    const legacy = stored(legacyKey);
+    const prior = stored(prefix() + "synced." + r.id);
+    if (
+      legacy &&
+      (legacy === prior || (!stored(key(r.id)) && persist(key(r.id), legacy)))
+    )
+      persist(legacyKey, null);
+    const fresh = accept(r);
+    discardDraft(fresh);
+    return structuredClone(fresh);
   } catch (e) {
-    if (axios.isAxiosError(e) && e.response) throw e;
-    const v = localStorage.getItem(key(id));
-    if (!v) throw e;
-    return JSON.parse(v) as Doc;
+    if (
+      axios.isAxiosError(e) &&
+      e.response?.status === 404 &&
+      !stored(prefix() + "rev." + id)
+    ) {
+      const unsaved = getDraft(id);
+      if (unsaved && unsaved.id === id) return unsaved;
+    }
+    if (!axios.isAxiosError(e) || e.response) throw e;
+    const offline =
+      getDraft(id) ??
+      parseCache(stored(prefix() + "doc." + id)) ??
+      parseCache(stored(prefix() + "synced." + id));
+    if (!offline) throw e;
+    return offline;
   }
 }
-const revisions = new Map<string, { time: string; base: Doc }>();
 export function isSynced(d: Doc) {
   const r = revisions.get(d.id);
-  return (
-    JSON.stringify(d) ===
-    (r
-      ? JSON.stringify(r.base)
-      : localStorage.getItem(prefix() + "synced." + d.id))
-  );
+  return !!r && (r.base === d || JSON.stringify(d) === JSON.stringify(r.base));
 }
-export function accept(r: Remote) {
+export function savedRevision(id: string) {
+  return revisions.get(id)?.time;
+}
+export async function createDiagram(
+  title: string,
+  pages: Doc["pages"],
+  projectId?: string,
+) {
+  const { data } = await api.post<Remote>("", {
+    title,
+    projectId,
+    pagesJson: JSON.stringify(pages),
+  });
+  return accept(data);
+}
+export function accept(r: Remote, base = decode(r)) {
   serverIds.add(r.id);
-  revisions.set(r.id, { time: r.updatedAt, base: decode(r) });
-  localStorage.setItem(prefix() + "rev." + r.id, r.updatedAt);
-  localStorage.setItem(prefix() + "synced." + r.id, JSON.stringify(decode(r)));
+  revisions.set(r.id, { time: r.updatedAt, base });
+  if (persist(prefix() + "synced." + r.id, JSON.stringify(base)))
+    persist(prefix() + "rev." + r.id, r.updatedAt);
+  return base;
 }
 export async function save(d: Doc) {
-  cache(d);
   const rev = revisions.get(d.id);
-  const updatedAt = rev?.time ?? localStorage.getItem(prefix() + "rev." + d.id);
-  const base =
-    rev?.base ??
-    JSON.parse(localStorage.getItem(prefix() + "synced." + d.id) ?? "null");
+  const updatedAt = rev?.time ?? stored(prefix() + "rev." + d.id);
+  const base = rev?.base ?? parseCache(stored(prefix() + "synced." + d.id));
   const body = {
     id: d.id,
     title: d.title,
@@ -99,9 +167,7 @@ export async function save(d: Doc) {
     updatedAt,
   };
   if (updatedAt && JSON.stringify(base) === JSON.stringify(d)) {
-    const r = (await api.get<Remote>("/" + d.id)).data;
-    accept(r);
-    return decode(r);
+    return (await api.get<Remote>("/" + d.id)).data;
   }
   let r;
   try {
@@ -111,9 +177,7 @@ export async function save(d: Doc) {
   } catch (e) {
     if (!conflict(e) || !base) throw e;
     const latest = (await api.get<Remote>("/" + d.id)).data;
-    const merged = merge(base, d, decode(latest), () => {
-      throw e;
-    }) as Doc;
+    const merged = mergeChanges(base, d, decode(latest));
     r = await api.put<Remote>("/" + d.id, {
       ...body,
       title: merged.title,
@@ -121,11 +185,10 @@ export async function save(d: Doc) {
       updatedAt: latest.updatedAt,
     });
   }
-  accept(r.data);
-  return decode(r.data);
+  return r.data;
 }
 export async function destroy(id: string) {
-  if (serverIds.has(id) || localStorage.getItem(prefix() + "rev." + id)) {
+  if (serverIds.has(id) || stored(prefix() + "rev." + id)) {
     try {
       await api.delete("/" + id);
     } catch (e) {
@@ -134,11 +197,30 @@ export async function destroy(id: string) {
   }
   serverIds.delete(id);
   revisions.delete(id);
-  for (const k of [key(id), prefix() + "rev." + id, prefix() + "synced." + id])
-    localStorage.removeItem(k);
+  for (const k of [
+    key(id),
+    prefix() + "doc." + id,
+    prefix() + "rev." + id,
+    prefix() + "synced." + id,
+  ])
+    persist(k, null);
 }
+class EditConflict extends Error {}
 export const conflict = (e: unknown) =>
-  axios.isAxiosError(e) && e.response?.status === 409;
+  e instanceof EditConflict ||
+  (axios.isAxiosError(e) && e.response?.status === 409);
+export function mergeChanges(base: Doc, local: Doc, remote: Doc) {
+  const merged = merge(base, local, remote, () => {
+    throw new EditConflict();
+  }) as Doc;
+  // Two independent edits can together produce a dangling wire or remove all pages.
+  try {
+    parsePages(merged.pages);
+  } catch {
+    throw new EditConflict();
+  }
+  return merged;
+}
 // Merge disjoint edits against the revision the editor actually loaded.
 function merge(
   base: unknown,
@@ -157,16 +239,29 @@ function merge(
       )
     )
       return fail();
-    const ids = new Set([...remote, ...local].map((v) => v.id));
+    const index = (items: { id: string }[]) =>
+      new Map(items.map((item) => [item.id, item]));
+    const original = index(base),
+      mine = index(local),
+      theirs = index(remote);
+    const common = (rows: typeof original) =>
+      [...rows.keys()].filter(
+        (id) => original.has(id) && mine.has(id) && theirs.has(id),
+      );
+    const ourOrder = common(mine),
+      theirOrder = common(theirs);
+    const moved = !same(common(original), ourOrder);
+    if (
+      moved &&
+      !same(common(original), theirOrder) &&
+      !same(ourOrder, theirOrder)
+    )
+      return fail();
+    const ids = moved
+      ? new Set([...mine.keys(), ...theirs.keys()])
+      : new Set([...theirs.keys(), ...mine.keys()]);
     return [...ids]
-      .map((id) =>
-        merge(
-          base.find((v) => v.id === id),
-          local.find((v) => v.id === id),
-          remote.find((v) => v.id === id),
-          fail,
-        ),
-      )
+      .map((id) => merge(original.get(id), mine.get(id), theirs.get(id), fail))
       .filter((v) => v !== undefined);
   }
   const obj = (v: unknown): v is Record<string, unknown> =>

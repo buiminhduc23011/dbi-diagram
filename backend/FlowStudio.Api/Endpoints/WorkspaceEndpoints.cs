@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FlowStudio.Api.Endpoints;
 
+public record StarRequest(bool IsStarred);
+
 public static class WorkspaceEndpoints
 {
     public record BlockInput(string? Reason);
@@ -23,6 +25,7 @@ public static class WorkspaceEndpoints
                 p.Name,
                 p.Description,
                 p.Color,
+                p.IsStarred,
                 p.IsArchived,
                 p.UpdatedAt,
                 diagramCount = db.Diagrams.Count(d => d.OwnerId == p.OwnerId && d.ProjectId == p.Id)
@@ -34,10 +37,15 @@ public static class WorkspaceEndpoints
                 p.Name,
                 p.Description,
                 p.Color,
+                p.IsStarred,
                 p.IsArchived,
                 p.UpdatedAt,
-                diagrams = await diagrams.Documents.Where(d => d.ProjectId == id).OrderByDescending(d => d.UpdatedAt).Select(d => new { d.Id, d.Title, d.Description, d.UpdatedAt, pageCount = AppDbContext.PageCount(d.PagesJson) }).ToListAsync()
+                diagrams = await diagrams.Documents.Where(d => d.ProjectId == id).OrderByDescending(d => d.UpdatedAt).Select(d => new { d.Id, d.ProjectId, d.Title, d.Description, d.IsStarred, d.UpdatedAt, pageCount = AppDbContext.PageCount(d.PagesJson) }).ToListAsync()
             }) : Results.NotFound());
+        projects.MapPatch("/{id:guid}/star", async (Guid id, StarRequest input, ClaimsPrincipal user, AppDbContext db) =>
+            await db.Projects.Where(p => p.Id == id && p.OwnerId == user.UserId())
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsStarred, input.IsStarred)) > 0
+                ? Results.NoContent() : Results.NotFound());
         projects.MapPost("/", async (ProjectWrite input, ClaimsPrincipal user, ProjectService service) => Results.Ok(await service.Create(user.UserId(), input)));
         projects.MapPut("/{id:guid}", async (Guid id, ProjectWrite input, ClaimsPrincipal user, ProjectService service) => await service.Update(user.UserId(), id, input) is { } p ? Results.Ok(p) : Results.NotFound());
         projects.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal user, ProjectService service) => await service.Delete(user.UserId(), id) > 0 ? Results.NoContent() : Results.NotFound());

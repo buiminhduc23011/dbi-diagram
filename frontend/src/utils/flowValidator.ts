@@ -13,6 +13,15 @@ export function issues(p: Page): ValidationIssue[] {
   if (!flowNodes.length) return [];
 
   const out: ValidationIssue[] = [];
+  const targets = new Set<string>();
+  const outgoingByNode = new Map<string, Page["edges"]>();
+  const nodes = new Map(p.nodes.map((n) => [n.id, n]));
+  for (const edge of p.edges) {
+    targets.add(edge.target);
+    const outgoing = outgoingByNode.get(edge.source) ?? [];
+    outgoing.push(edge);
+    outgoingByNode.set(edge.source, outgoing);
+  }
   const entryCandidates = flowNodes.filter((n) =>
     ["terminal", "event", "machine", "api"].includes(n.data.shape),
   );
@@ -20,32 +29,32 @@ export function issues(p: Page): ValidationIssue[] {
     ["terminal", "database", "queue", "external", "api"].includes(n.data.shape),
   );
 
-  if (!entryCandidates.some((n) => !p.edges.some((e) => e.target === n.id))) {
+  if (!entryCandidates.some((n) => !targets.has(n.id))) {
     out.push({
       severity: "error",
-      title: "Missing start or event trigger",
-      text: "Add a Start / End or Webhook / Event block without incoming wires to trigger the flow.",
+      title: "Thiếu điểm bắt đầu",
+      text: "Thêm khối đầu, sự kiện, PLC hoặc API không có đường nối đi vào.",
     });
   }
-  if (!exitCandidates.some((n) => !p.edges.some((e) => e.source === n.id))) {
+  if (!exitCandidates.some((n) => !outgoingByNode.has(n.id))) {
     out.push({
       severity: "warning",
-      title: "Missing end / sink state",
-      text: "Terminate the flow with an End block, Database, Queue, or Partner System.",
+      title: "Thiếu điểm kết thúc",
+      text: "Kết thúc bằng khối cuối, cơ sở dữ liệu, hàng đợi, API hoặc hệ thống đối tác.",
     });
   }
 
   for (const n of flowNodes) {
-    const outgoing = p.edges.filter((e) => e.source === n.id);
-    const incoming = p.edges.filter((e) => e.target === n.id);
-    const label = n.data.label.trim() || "Untitled block";
+    const outgoing = outgoingByNode.get(n.id) ?? [];
+    const incoming = targets.has(n.id);
+    const label = n.data.label.trim() || "Khối chưa đặt tên";
 
-    if (!outgoing.length && !incoming.length) {
+    if (!outgoing.length && !incoming) {
       out.push({
         id: n.id,
         severity: "warning",
         title: label,
-        text: "Block is isolated with no incoming or outgoing connections.",
+        text: "Khối chưa có kết nối vào hoặc ra.",
       });
       continue;
     }
@@ -62,7 +71,7 @@ export function issues(p: Page): ValidationIssue[] {
           id: n.id,
           severity: "warning",
           title: label,
-          text: "Payload JSON syntax is malformed. Check quotes, commas, or brackets in Inspector.",
+          text: "JSON không hợp lệ. Kiểm tra dấu ngoặc, dấu phẩy và dấu nháy trong bảng thuộc tính.",
         });
       }
     }
@@ -73,19 +82,19 @@ export function issues(p: Page): ValidationIssue[] {
           id: n.id,
           severity: "error",
           title: label,
-          text: "Condition requires at least 2 outgoing branches (e.g. Yes / No or 200 OK / Error).",
+          text: "Điều kiện cần ít nhất hai nhánh ra, chẳng hạn Đạt và Không đạt.",
         });
       }
       for (const e of outgoing) {
         if (!String(e.label ?? "").trim()) {
-          const target = p.nodes.find((t) => t.id === e.target);
-          const targetName = target?.data.label.trim() || "next step";
+          const target = nodes.get(e.target);
+          const targetName = target?.data.label.trim() || "bước tiếp theo";
           out.push({
             id: n.id,
             edgeId: e.id,
             severity: "warning",
             title: label,
-            text: `Branch leading to "${targetName}" has no condition label.`,
+            text: `Nhánh đến “${targetName}” chưa có nhãn điều kiện.`,
           });
         }
       }
@@ -93,14 +102,14 @@ export function issues(p: Page): ValidationIssue[] {
       !["terminal", "database", "queue", "external", "api"].includes(
         n.data.shape,
       ) &&
-      incoming.length > 0 &&
+      incoming &&
       outgoing.length === 0
     ) {
       out.push({
         id: n.id,
         severity: "warning",
         title: label,
-        text: "Step ends abruptly without reaching an End terminal or target sink.",
+        text: "Bước này chưa kết nối tới điểm kết thúc.",
       });
     }
   }

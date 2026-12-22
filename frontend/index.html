@@ -1,33 +1,45 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#2563eb" />
     <meta
       name="description"
-      content="Flow Studio — multi-page flowchart and diagram workspace."
+      content="Vẽ, kiểm tra và mô phỏng sơ đồ tự động hóa, PLC và tích hợp API với Flow Studio."
     />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="192x192"
-      href="/icon-192.png"
-    />
-    <link
-      rel="icon"
-      type="image/png"
-      sizes="512x512"
-      href="/icon-512.png"
-    />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <title>Flow Studio · Diagram workspace</title>
+    <title>Flow Studio · Không gian sơ đồ</title>
+    <style>
+      .boot {
+        height: 100dvh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 12px;
+        font: 500 14px system-ui;
+        color: #52617b;
+      }
+      @media (prefers-color-scheme: dark) {
+        .boot {
+          background: #101b2b;
+          color: #bfcede;
+        }
+      }
+    </style>
   </head>
   <body style="margin: 0">
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status">
+        <img width="42" height="42" src="/icon.png" alt="" />Đang mở Flow
+        Studio…
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

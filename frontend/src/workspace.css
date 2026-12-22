@@ -1,0 +1,219 @@
+.account-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  height: 38px;
+}
+.account-name {
+  max-width: 144px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 550;
+}
+.account-btn > svg {
+  color: var(--text-muted);
+}
+.token-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border-color);
+  overflow-wrap: anywhere;
+}
+.workspace-screen {
+  height: 100dvh;
+  overflow: auto;
+  color: var(--text-main);
+  background: var(--bg-app);
+}
+.workspace-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding-inline: 24px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-panel);
+}
+.ws-brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 720;
+  letter-spacing: -0.6px;
+  color: inherit;
+  white-space: nowrap;
+}
+.admin-content {
+  max-width: 1500px;
+  margin: auto;
+  padding: 32px clamp(16px, 3vw, 44px);
+}
+.admin-content h1 {
+  font-size: 26px;
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+.admin-content .stats-grid {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+}
+.admin-content .ant-table-wrapper {
+  margin-top: 16px;
+}
+.admin-content .ant-table-cell {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .workspace-bar {
+    padding-inline: 14px;
+    gap: 5px;
+  }
+  .account-btn .account-name,
+  .account-btn > svg {
+    display: none;
+  }
+  .admin-content .stats-grid {
+    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-content .stats-grid .ant-card-body {
+    padding: 12px;
+  }
+}
+
+.admin-content .admin-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-weight: 520;
+  margin-bottom: 10px;
+}
+.admin-back:hover {
+  color: var(--accent);
+}
+.metric .ant-card-body {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 20px;
+}
+.metric .ant-statistic-title {
+  color: var(--text-secondary);
+  font-weight: 520;
+}
+.metric .ant-statistic-content {
+  font-weight: 650;
+  letter-spacing: -0.6px;
+}
+.metric .ant-card-body > span {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  width: 37px;
+  height: 37px;
+  background: var(--bg-accent);
+  color: var(--accent);
+}
+.metric-active .ant-card-body > span {
+  color: #0c7c5b;
+  background: #ddf8ee;
+}
+.metric-blocked .ant-card-body > span {
+  color: #b74127;
+  background: #fff1e8;
+}
+.metric-projects .ant-card-body > span {
+  color: #8754ce;
+  background: #f1eaff;
+}
+.metric-diagrams .ant-card-body > span {
+  color: #176888;
+  background: #e0f5ff;
+}
+.admin-content .ant-table-wrapper {
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+.admin-content .ant-table-wrapper .ant-pagination {
+  margin-inline: 16px;
+}
+.admin-content .ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--accent);
+}
+.admin-content .ant-tabs-ink-bar {
+  background: var(--accent);
+}
+.admin-filters {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 332px) 186px;
+}
+.password-card {
+  max-width: 460px;
+  padding: 20px 24px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+.password-card p {
+  color: var(--text-secondary);
+}
+.token-row small {
+  color: var(--text-muted);
+  display: block;
+  margin-top: 2px;
+}
+.token-row b {
+  font-weight: 590;
+}
+.token-secret {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 761px) and (max-width: 1060px) {
+  .admin-content .stats-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-content .metric .ant-card-body {
+    padding: 14px;
+  }
+  .metric .ant-card-body > span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .admin-content h1 {
+    font-size: 23px;
+  }
+  .admin-content {
+    padding-top: 18px;
+  }
+  .metric-users {
+    grid-column: 1/-1;
+  }
+  .admin-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .password-card {
+    padding: 16px;
+  }
+}
+@media (max-width: 420px) {
+  .metric .ant-card-body > span {
+    display: none;
+  }
+  .metric-users .ant-card-body > span {
+    display: grid;
+  }
+}

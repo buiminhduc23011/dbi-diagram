@@ -15,6 +15,7 @@ export function identify(value: User) {
 export const prefix = () => "flow." + user.id + ".";
 export const http = axios.create({
   baseURL: "/api",
+  timeout: 15000,
   headers: { "X-Requested-With": "XMLHttpRequest" },
 });
 export function protect(client: typeof http) {
@@ -26,7 +27,10 @@ export function protect(client: typeof http) {
     (r) => r,
     (e) => {
       if (user && e.response?.status === 401)
-        location.replace("/login?error=session_expired");
+        location.replace(
+          "/login?error=session_expired&returnUrl=" +
+            encodeURIComponent(location.pathname + location.search),
+        );
       return Promise.reject(e);
     },
   );
@@ -36,4 +40,11 @@ export async function logout() {
   await http.post("/auth/logout");
   location.replace("/login");
 }
-export const editor = (id: string) => "/?diagram=" + encodeURIComponent(id);
+export const editor = (id: string, page?: string) =>
+  "/?diagram=" +
+  encodeURIComponent(id) +
+  (page ? "&page=" + encodeURIComponent(page) : "");
+export const copyEditorLink = (id: string, page?: string) =>
+  navigator.clipboard.writeText(
+    new URL(editor(id, page), location.origin).href,
+  );

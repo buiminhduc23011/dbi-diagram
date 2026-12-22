@@ -1,4 +1,4 @@
-import { node, edge, type Page, type Shape } from "../model";
+import { node, edge, fitNodeSize, type Page, type Shape } from "../model";
 import { layout } from "./autoLayout";
 
 const wrap: Record<Shape, [string, string]> = {
@@ -84,21 +84,24 @@ export function fromMermaid(code: string, p: Page) {
     .map((l) => l.trim().replace(/;$/, ""))
     .filter((l) => l && !l.startsWith("%%"));
   const head = lines.shift()?.match(/^(?:flowchart|graph)\s+(TB|TD|LR)$/i);
-  if (!head) throw Error("Start with flowchart TB or flowchart LR.");
+  if (!head) throw Error("Bắt đầu bằng flowchart TB hoặc flowchart LR.");
+  if (!lines.length) throw Error("Hãy khai báo ít nhất một khối.");
+  const layer = p.layers.find((l) => l.visible && !l.locked);
+  if (!layer) throw Error("Cần một lớp hiển thị và chưa khóa.");
   const prior = new Map(p.nodes.map((n) => [ident(n.id), n]));
   const nodes = new Map<string, Page["nodes"][number]>();
   const edges: Page["edges"] = [];
 
   function parse(s: string) {
     const m = s.trim().match(/^([\w-]+)(.*)$/);
-    if (!m) throw Error("Invalid node: " + s);
+    if (!m) throw Error("Khối không hợp lệ · " + s);
     const [, id, raw] = m;
     const old = nodes.get(id) ?? prior.get(id);
     const shape = [...canonicalImportOrder]
       .sort((a, b) => wrap[b][0].length - wrap[a][0].length)
       .find((k) => raw.startsWith(wrap[k][0]) && raw.endsWith(wrap[k][1]));
-    if (raw && !shape) throw Error("Unsupported node syntax: " + s);
-    const label = shape
+    if (raw && !shape) throw Error("Chưa hỗ trợ cú pháp khối này ·" + s);
+    let label = shape
       ? un(
           raw
             .slice(wrap[shape][0].length, -wrap[shape][1].length)
@@ -108,12 +111,23 @@ export function fromMermaid(code: string, p: Page) {
     const n = old
       ? structuredClone(old)
       : node(shape ?? "process", label, 0, 0, id);
+    if (!old) n.data.layer = layer!.id;
     if (shape) {
+      // The generated code includes protocol and endpoint for readability.
+      // Keep the structured fields separate when editing that code.
+      if (
+        old?.data.protocol &&
+        label.startsWith("[" + old.data.protocol + "] ")
+      )
+        label = label.slice(old.data.protocol.length + 3);
+      if (old?.data.endpoint && label.endsWith(" (" + old.data.endpoint + ")"))
+        label = label.slice(0, -old.data.endpoint.length - 3);
       n.data.shape =
         old && wrap[old.data.shape][0] === wrap[shape][0]
           ? old.data.shape
           : shape;
       n.data.label = label;
+      fitNodeSize(n);
     }
     nodes.set(id, n);
     return n.id;
@@ -133,15 +147,15 @@ export function fromMermaid(code: string, p: Page) {
       const created = { ...(old ?? edge(a, b)), label: un(m[2] ?? "") };
       if (line.includes("-.->")) {
         created.style = { ...created.style, strokeDasharray: "5 4" };
+      } else if (created.style?.strokeDasharray) {
+        created.style = { ...created.style, strokeDasharray: undefined };
       }
       edges.push(created);
     } else parse(line);
   }
   const preservedGroups = p.nodes.filter((n) => n.data.shape === "group");
   const newNodes = [...nodes.values()];
-  const changed = newNodes.some(
-    (n) => !p.nodes.some((old) => old.id === n.id),
-  );
+  const changed = newNodes.some((n) => !p.nodes.some((old) => old.id === n.id));
   p.nodes = [...preservedGroups, ...newNodes];
   p.edges = edges;
   const direction = head[1].toUpperCase() === "LR" ? "LR" : "TB";

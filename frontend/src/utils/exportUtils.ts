@@ -23,8 +23,11 @@ export async function download(format: string, d: Doc, p: Page) {
     const element = document.querySelector<HTMLElement>(
       ".react-flow__viewport",
     );
-    if (!element) throw Error("Open a canvas to export.");
-    const bounds = getNodesBounds(p.nodes),
+    if (!element) throw Error("Hãy mở trang sơ đồ trước khi xuất ảnh.");
+    const visible = new Set(p.layers.filter((l) => l.visible).map((l) => l.id));
+    const nodes = p.nodes.filter((n) => visible.has(n.data.layer));
+    if (!nodes.length) throw Error("Trang chưa có khối hiển thị để xuất ảnh.");
+    const bounds = getNodesBounds(nodes),
       width = Math.max(200, bounds.width + 96),
       height = Math.max(100, bounds.height + 96),
       v = getViewportForBounds(bounds, width, height, 1, 1, 0);
