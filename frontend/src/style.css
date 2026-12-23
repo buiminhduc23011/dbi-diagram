@@ -3817,3 +3817,11 @@ kbd {
     display: none;
   }
 }
+
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 650;
+}

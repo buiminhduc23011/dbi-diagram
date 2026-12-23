@@ -6,6 +6,7 @@ import { editor, http } from "../api/session";
 import { blank } from "../model";
 import { templateCatalog, templatePages } from "../utils/starterFlow";
 import { TemplateChooser } from "./TemplateChooser";
+import { useI18n } from "../i18n";
 
 export type Dialog =
   | { kind: "project"; item?: Project }
@@ -36,6 +37,7 @@ export function WorkspaceDialogs({
   close: () => void;
   refresh: () => void;
 }) {
+  const { t } = useI18n();
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [busy, setBusy] = useState(false);
@@ -50,29 +52,31 @@ export function WorkspaceDialogs({
   const title =
     dialog.kind === "project"
       ? editing
-        ? "Sửa dự án"
-        : "Dự án mới"
+        ? t("Edit project")
+        : t("New project")
       : creating
         ? isTemplate
-          ? "Tạo sơ đồ từ mẫu"
-          : "Sơ đồ mới"
+          ? t("Create diagram from template")
+          : t("New diagram")
         : isMove
-          ? "Di chuyển sơ đồ"
-          : "Đổi tên sơ đồ";
+          ? t("Move diagram")
+          : t("Rename diagram");
   const okText =
     dialog.kind === "project"
       ? editing
-        ? "Lưu thay đổi"
-        : "Tạo dự án"
+        ? t("Save changes")
+        : t("Create project")
       : creating
-        ? "Tạo sơ đồ"
+        ? t("Create diagram")
         : isMove
-          ? "Di chuyển"
-          : "Đổi tên";
+          ? t("Move")
+          : t("Rename");
   const destinations = projects.filter(
     (p) => !p.isArchived && (!isMove || p.id !== dialog.item.projectId),
   );
-  const defaultTitle = isTemplate ? templateCatalog[index].title : "Sơ đồ mới";
+  const defaultTitle = isTemplate
+    ? t(templateCatalog[index].title)
+    : t("New diagram");
   const chosenColor = Form.useWatch("color", form);
 
   async function submit(values: {
@@ -121,14 +125,18 @@ export function WorkspaceDialogs({
           });
         }
       }
-      message.success(isMove ? "Đã di chuyển sơ đồ" : "Đã lưu thay đổi");
+      message.success(
+        isMove ? t("Diagram moved") : t("Changes saved"),
+      );
       refresh();
       close();
     } catch (e: any) {
       setError(
         e.response?.status === 409
-          ? "Sơ đồ vừa thay đổi. Hãy kiểm tra lại trước khi đổi tên."
-          : "Không lưu được thay đổi. Vui lòng kiểm tra kết nối và thử lại.",
+          ? t("The diagram just changed. Review it before renaming.")
+          : t(
+              "Could not save changes. Check your connection and try again.",
+            ),
       );
       setBusy(false);
     }
@@ -140,7 +148,7 @@ export function WorkspaceDialogs({
       title={title}
       confirmLoading={busy}
       okText={okText}
-      cancelText="Hủy"
+      cancelText={t("Cancel")}
       onCancel={close}
       onOk={form.submit}
       maskClosable={false}
@@ -160,7 +168,7 @@ export function WorkspaceDialogs({
           index={index}
           choose={(next) => {
             if (form.getFieldValue("name") === defaultTitle)
-              form.setFieldValue("name", templateCatalog[next].title);
+              form.setFieldValue("name", t(templateCatalog[next].title));
             setIndex(next);
           }}
         />
@@ -187,12 +195,12 @@ export function WorkspaceDialogs({
         {!isMove && (
           <Form.Item
             name="name"
-            label={dialog.kind === "project" ? "Tên dự án" : "Tên sơ đồ"}
+            label={dialog.kind === "project" ? t("Project name") : t("Diagram name")}
             rules={[
               {
                 required: true,
                 whitespace: true,
-                message: "Vui lòng nhập tên.",
+                message: t("Please enter a name."),
               },
             ]}
           >
@@ -200,28 +208,28 @@ export function WorkspaceDialogs({
               maxLength={dialog.kind === "project" ? 150 : 200}
               placeholder={
                 dialog.kind === "project"
-                  ? "Ví dụ, Dây chuyền đóng gói"
-                  : "Nhập tên sơ đồ"
+                  ? t("For example, Packaging line")
+                  : t("Enter diagram name")
               }
             />
           </Form.Item>
         )}
         {dialog.kind === "project" && (
           <>
-            <Form.Item name="description" label="Mô tả">
+            <Form.Item name="description" label={t("Description")}>
               <Input.TextArea
                 maxLength={500}
                 autoSize={{ minRows: 3, maxRows: 6 }}
-                placeholder="Phạm vi hoặc mục tiêu của dự án (tùy chọn)"
+                placeholder={t("Scope or goal of the project (optional)")}
               />
             </Form.Item>
-            <Form.Item label="Màu nhận diện">
+            <Form.Item label={t("Accent color")}>
               <div className="color-options">
                 {colors.map((c) => (
                   <button
                     key={c}
                     type="button"
-                    aria-label={"Chọn màu " + c}
+                    aria-label={t("Choose color {color}", { color: c })}
                     aria-pressed={chosenColor?.toLowerCase() === c}
                     style={{ backgroundColor: c }}
                     onClick={() => form.setFieldValue("color", c)}
@@ -230,7 +238,7 @@ export function WorkspaceDialogs({
                   </button>
                 ))}
                 <Form.Item name="color" noStyle>
-                  <input type="color" aria-label="Màu tùy chỉnh" />
+                  <input type="color" aria-label={t("Custom color")} />
                 </Form.Item>
               </div>
             </Form.Item>
@@ -240,21 +248,21 @@ export function WorkspaceDialogs({
           (destinations.length ? (
             <Form.Item
               name="projectId"
-              label={isMove ? "Dự án đích" : "Dự án"}
+              label={isMove ? t("Destination project") : t("Project")}
               rules={[
                 {
                   validator: (_, value) =>
                     value
                       ? Promise.resolve()
-                      : Promise.reject(new Error("Vui lòng chọn dự án.")),
+                      : Promise.reject(new Error(t("Please choose a project."))),
                 },
               ]}
             >
               <Select
-                aria-label={isMove ? "Dự án đích" : "Dự án"}
+                aria-label={isMove ? t("Destination project") : t("Project")}
                 showSearch
                 optionFilterProp="label"
-                placeholder="Chọn dự án"
+                placeholder={t("Choose a project")}
                 options={destinations.map((p) => ({
                   value: p.id,
                   label: p.name,
@@ -264,8 +272,10 @@ export function WorkspaceDialogs({
           ) : (
             <p className="dialog-note">
               {isMove
-                ? "Chưa có dự án đích. Hãy tạo thêm một dự án hoặc khôi phục dự án đã lưu trữ."
-                : "Sơ đồ sẽ được lưu trong dự án cá nhân mới."}
+                ? t(
+                    "There is no destination project yet. Create another project or restore an archived one.",
+                  )
+                : t("The diagram will be saved in a new personal project.")}
             </p>
           ))}
       </Form>

@@ -21,11 +21,13 @@ import {
 } from "lucide-react";
 import { http, user, logout } from "./api/session";
 import { useTheme } from "./theme/useTheme";
+import { LanguageSwitch } from "./components/LanguageSwitch";
+import { dateLocale, useI18n } from "./i18n";
 import "./workspace.css";
 
-export const when = (s?: string) =>
+export const when = (s?: string, locale?: "en" | "vi") =>
   s
-    ? new Date(s).toLocaleString("vi-VN", {
+    ? new Date(s).toLocaleString(dateLocale(locale), {
         dateStyle: "short",
         timeStyle: "short",
       })
@@ -34,6 +36,7 @@ export const when = (s?: string) =>
 export function Account({
   beforeLeave,
 }: { beforeLeave?: () => Promise<boolean> } = {}) {
+  const { t, locale } = useI18n();
   const { dark, toggle } = useTheme();
   const [settings, show] = useState(false),
     [tokens, setTokens] = useState<
@@ -73,29 +76,33 @@ export function Account({
             {
               key: "projects",
               icon: <FolderKanban size={15} />,
-              label: "Dự án",
+              label: t("Projects"),
             },
             ...(user.role === "Admin"
               ? [
                   {
                     key: "admin",
                     icon: <ShieldCheck size={15} />,
-                    label: "Quản trị hệ thống",
+                    label: t("System administration"),
                   },
                 ]
               : []),
             {
               key: "tokens",
               icon: <KeyRound size={15} />,
-              label: "Token cá nhân (MCP + API)",
+              label: t("Personal tokens (MCP + API)"),
             },
             {
               key: "theme",
               icon: dark ? <Sun size={15} /> : <Moon size={15} />,
-              label: dark ? "Giao diện sáng" : "Giao diện tối",
+              label: dark ? t("Light theme") : t("Dark theme"),
             },
             { type: "divider" },
-            { key: "logout", icon: <LogOut size={15} />, label: "Đăng xuất" },
+            {
+              key: "logout",
+              icon: <LogOut size={15} />,
+              label: t("Sign out"),
+            },
           ],
           onClick: async ({ key }) => {
             if (
@@ -112,13 +119,15 @@ export function Account({
             if (key === "admin") location.assign("/admin");
             if (key === "logout")
               void logout().catch(() =>
-                message.error("Không thể đăng xuất. Hãy thử lại."),
+                message.error(
+                  t("Could not sign out. Please try again."),
+                ),
               );
             if (key === "projects") location.assign("/projects");
           },
         }}
       >
-        <Button type="text" aria-label="Tài khoản" className="account-btn">
+        <Button type="text" aria-label={t("Account")} className="account-btn">
           <Avatar
             size={30}
             style={{
@@ -135,7 +144,7 @@ export function Account({
         </Button>
       </Dropdown>
       <Modal
-        title="Token cá nhân (MCP + API)"
+        title={t("Personal tokens (MCP + API)")}
         open={settings}
         footer={null}
         closable={!creating}
@@ -148,67 +157,73 @@ export function Account({
         }}
       >
         <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-          Token hoạt động cho cả MCP và REST API, với đầy đủ quyền của tài khoản
-          đang đăng nhập (dự án, sơ đồ, phiên bản…).
+          {t(
+            "Tokens work with both MCP and the REST API, with full permissions of the signed-in account (projects, diagrams, versions…).",
+          )}
         </Typography.Paragraph>
         {failed && (
           <Alert
             type="warning"
-            message="Không tải được danh sách token"
+            message={t("Could not load the token list")}
             action={
               <Button size="small" onClick={() => void load()}>
-                Thử lại
+                {t("Retry")}
               </Button>
             }
           />
         )}
         {!failed && !tokens.length && (
           <Typography.Text type="secondary">
-            {loading ? "Đang tải…" : "Bạn chưa tạo token nào."}
+            {loading ? t("Loading…") : t("You have not created any tokens yet.")}
           </Typography.Text>
         )}
         {!failed &&
-          tokens.map((t) => (
-            <div className="token-row" key={t.id}>
+          tokens.map((token) => (
+            <div className="token-row" key={token.id}>
               <span>
-                <b>{t.name}</b>
-                <small>Tạo lúc {when(t.createdAt)}</small>
+                <b>{token.name}</b>
+                <small>
+                  {t("Created {time}", {
+                    time: when(token.createdAt, locale),
+                  })}
+                </small>
               </span>
               <Button
                 danger
                 size="small"
                 disabled={creating || loading}
-                aria-label={"Thu hồi " + t.name}
+                aria-label={t("Revoke {name}", { name: token.name })}
                 onClick={() =>
                   modal.confirm({
-                    title: "Thu hồi “" + t.name + "”?",
-                    content:
-                      "Các ứng dụng đang dùng token này sẽ mất quyền truy cập ngay.",
-                    okText: "Thu hồi",
-                    cancelText: "Hủy",
+                    title: t('Revoke "{name}"?', { name: token.name }),
+                    content: t(
+                      "Apps using this token will lose access immediately.",
+                    ),
+                    okText: t("Revoke"),
+                    cancelText: t("Cancel"),
                     autoFocusButton: "cancel",
                     okButtonProps: { danger: true },
                     onOk: async () => {
                       try {
-                        await http.delete("/auth/tokens/" + t.id);
+                        await http.delete("/auth/tokens/" + token.id);
                         setSecret("");
-                        message.success("Đã thu hồi token");
+                        message.success(t("Token revoked"));
                         await load();
                       } catch {
-                        message.error("Không thu hồi được token.");
+                        message.error(t("Could not revoke the token."));
                       }
                     },
                   })
                 }
               >
-                Thu hồi
+                {t("Revoke")}
               </Button>
             </div>
           ))}
         <Space.Compact style={{ width: "100%", marginTop: 10 }}>
           <Input
-            aria-label="Tên token"
-            placeholder="Tên token, ví dụ Cursor MCP"
+            aria-label={t("Token name")}
+            placeholder={t("Token name, for example Cursor MCP")}
             disabled={creating}
             maxLength={100}
             value={name}
@@ -229,13 +244,13 @@ export function Account({
                 setName("");
                 await load();
               } catch {
-                message.error("Không tạo được token");
+                message.error(t("Could not create the token"));
               } finally {
                 setCreating(false);
               }
             }}
           >
-            Tạo token
+            {t("Create token")}
           </Button>
         </Space.Compact>
         {secret && (
@@ -243,7 +258,7 @@ export function Account({
             className="token-secret"
             style={{ marginTop: 12 }}
             type="success"
-            message="Sao chép token ngay. Giá trị này chỉ hiển thị một lần."
+            message={t("Copy the token now. This value is shown only once.")}
             description={
               <Typography.Text copyable code>
                 {secret}
@@ -257,6 +272,7 @@ export function Account({
 }
 
 export function Bar({ children }: { children?: React.ReactNode }) {
+  const { t } = useI18n();
   const { dark, toggle } = useTheme();
   return (
     <header className="workspace-bar">
@@ -266,9 +282,10 @@ export function Bar({ children }: { children?: React.ReactNode }) {
       </a>
       {children}
       <span style={{ flex: 1 }} />
+      <LanguageSwitch compact />
       <Button
         type="text"
-        aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
+        aria-label={dark ? t("Light theme") : t("Dark theme")}
         icon={dark ? <Sun size={16} /> : <Moon size={16} />}
         onClick={toggle}
       />

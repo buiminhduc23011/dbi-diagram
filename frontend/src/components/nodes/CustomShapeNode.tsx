@@ -31,6 +31,7 @@ import {
 } from "../../model";
 import { useFlowStore, current } from "../../store/useFlowStore";
 import { ShapeSvg } from "./shapeSvgs";
+import { useI18n } from "../../i18n";
 
 export const glyphs: Record<Shape, typeof Square> = {
   terminal: CircleDot,
@@ -75,6 +76,7 @@ export default memo(function CustomShapeNode({
   selected,
   isConnectable,
 }: NodeProps<FNode>) {
+  const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const edit = useFlowStore((s) => s.pageEdit);
@@ -121,7 +123,7 @@ export default memo(function CustomShapeNode({
           : "process";
     const spawned = node(
       nextShape,
-      nextShape === "machine" ? "Bước máy tiếp theo" : "Bước mới",
+      nextShape === "machine" ? t("Next machine step") : t("New step"),
       0,
       0,
     );
@@ -176,13 +178,13 @@ export default memo(function CustomShapeNode({
           ),
       );
       if (dir === "left" && !existing.has("no") && !existing.has("không")) {
-        branchLabel = "Không";
+        branchLabel = t("No");
         semantic = "error";
       } else if (!existing.has("yes") && !existing.has("có")) {
-        branchLabel = "Có";
+        branchLabel = t("Yes");
         semantic = "success";
       } else if (!existing.has("no") && !existing.has("không")) {
-        branchLabel = "Không";
+        branchLabel = t("No");
         semantic = "error";
       }
     }
@@ -263,7 +265,7 @@ export default memo(function CustomShapeNode({
               <input
                 autoFocus
                 value={draft}
-                aria-label="Tên vùng"
+                aria-label={t("Zone name")}
                 onChange={(e) => setDraft(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={() => commitEdit(true)}
@@ -300,7 +302,7 @@ export default memo(function CustomShapeNode({
                 autoFocus
                 rows={Math.min(4, Math.max(1, draft.split("\n").length))}
                 value={draft}
-                aria-label="Nhãn khối"
+                aria-label={t("Block label")}
                 onChange={(e) => setDraft(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={() => commitEdit(true)}
@@ -349,8 +351,8 @@ export default memo(function CustomShapeNode({
         <small
           className="node-owner"
           title={[
-            ownerMeta && `Phụ trách · ${ownerMeta}`,
-            sla && `SLA / Chu kỳ · ${sla}`,
+            ownerMeta && t("Owner · {owner}", { owner: ownerMeta }),
+            sla && t("SLA / Cycle · {sla}", { sla }),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -380,7 +382,7 @@ export default memo(function CustomShapeNode({
             onClick={(e) => e.stopPropagation()}
           >
             <Braces size={10} />
-            <span>Dữ liệu</span>
+            <span>{t("Data")}</span>
           </small>
         </Tooltip>
       )}
@@ -397,7 +399,7 @@ export default memo(function CustomShapeNode({
             <button
               type="button"
               className={"quick q-" + dir}
-              title={"Thêm bước nối tiếp (" + dir + ")"}
+              title={t("Add next step ({direction})", { direction: dir })}
               onClick={(e) => {
                 e.stopPropagation();
                 quick(dir);
@@ -413,8 +415,8 @@ export default memo(function CustomShapeNode({
         <button
           type="button"
           className="drill"
-          title={"Mở trang liên kết · " + linkedTarget.name}
-          aria-label={"Mở trang " + linkedTarget.name}
+          title={t("Open linked page · {page}", { page: linkedTarget.name })}
+          aria-label={t("Open page {page}", { page: linkedTarget.name })}
           onClick={(e) => {
             e.stopPropagation();
             useFlowStore.getState().switchPage(linkedTarget.id);

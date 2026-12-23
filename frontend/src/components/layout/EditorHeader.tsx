@@ -28,6 +28,8 @@ import { useFlowStore, current } from "../../store/useFlowStore";
 import { statusLabels, type SaveStatus } from "../../api/useDocumentSave";
 import { download } from "../../utils/exportUtils";
 import { copyEditorLink } from "../../api/session";
+import { useI18n } from "../../i18n";
+import { LanguageSwitch } from "../LanguageSwitch";
 
 export function SaveBadge({
   status,
@@ -36,6 +38,7 @@ export function SaveBadge({
   status: SaveStatus;
   save: () => Promise<boolean>;
 }) {
+  const { t } = useI18n();
   const Icon =
     status === "Saved"
       ? CircleCheck
@@ -45,14 +48,14 @@ export function SaveBadge({
           ? CloudOff
           : TriangleAlert;
   return (
-    <Tooltip title="Lưu ngay (Ctrl S)">
+    <Tooltip title={t("Save now (Ctrl S)")}>
       <button
         className="save-status"
         data-status={status}
         onClick={() => void save()}
       >
         <Icon size={14} />
-        <span role="status">{statusLabels[status]}</span>
+        <span role="status">{t(statusLabels[status])}</span>
       </button>
     </Tooltip>
   );
@@ -75,6 +78,7 @@ export default function EditorHeader({
   present: () => void;
   importFile: () => void;
 }) {
+  const { t } = useI18n();
   const { doc, edit } = useFlowStore();
   const { message } = App.useApp();
   const { dark, toggle: theme } = useTheme();
@@ -89,13 +93,13 @@ export default function EditorHeader({
     if (await save()) location.assign(href);
   };
   const tools = [
-    { key: "templates", name: "Thư viện mẫu", Icon: LayoutTemplate },
-    { key: "mermaid", name: "Mã Mermaid", Icon: Code2 },
-    { key: "history", name: "Lịch sử phiên bản", Icon: History },
-    { key: "present", name: "Trình chiếu", Icon: Presentation },
+    { key: "templates", name: t("Template gallery"), Icon: LayoutTemplate },
+    { key: "mermaid", name: t("Mermaid code"), Icon: Code2 },
+    { key: "history", name: t("Version history"), Icon: History },
+    { key: "present", name: t("Present"), Icon: Presentation },
     {
       key: "theme",
-      name: dark ? "Giao diện sáng" : "Giao diện tối",
+      name: dark ? t("Light theme") : t("Dark theme"),
       Icon: dark ? Sun : Moon,
     },
   ];
@@ -111,7 +115,7 @@ export default function EditorHeader({
         className="brand"
         href="/projects"
         onClick={navigate}
-        aria-label="Về tổng quan"
+        aria-label={t("Back to overview")}
       >
         <img src="/icon.png" alt="" width={32} height={32} />
         <span className="brand-name">Flow Studio</span>
@@ -123,14 +127,14 @@ export default function EditorHeader({
         href={project}
         onClick={navigate}
       >
-        {doc.projectName || "Dự án"}
+        {doc.projectName || t("Project")}
       </a>
       <ChevronRight size={14} className="crumb-slash" />
-      <Tooltip title="Chuyển sơ đồ">
+      <Tooltip title={t("Switch diagram")}>
         <button
           type="button"
           className="tool"
-          aria-label="Chuyển sơ đồ"
+          aria-label={t("Switch diagram")}
           aria-pressed={panel === "workspace"}
           onClick={() => toggle("workspace")}
         >
@@ -142,7 +146,7 @@ export default function EditorHeader({
         title={doc.title}
         tabIndex={0}
         role="button"
-        aria-label={"Đổi tên " + doc.title}
+        aria-label={t("Rename {title}", { title: doc.title })}
         onKeyDown={(event) => {
           if (
             event.target === event.currentTarget &&
@@ -189,14 +193,14 @@ export default function EditorHeader({
                 })),
                 {
                   key: "shortcuts",
-                  label: "Phím tắt",
+                  label: t("Keyboard shortcuts"),
                   icon: <Keyboard size={16} />,
                 },
                 {
                   key: "project",
                   label: (
                     <a href={project} onClick={navigate}>
-                      Về dự án
+                      {t("Back to project")}
                     </a>
                   ),
                   icon: <FolderOpen size={16} />,
@@ -207,7 +211,11 @@ export default function EditorHeader({
               },
             }}
           >
-            <button type="button" className="tool" aria-label="Công cụ khác">
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("More tools")}
+            >
               <Ellipsis size={20} />
             </button>
           </Dropdown>
@@ -219,41 +227,41 @@ export default function EditorHeader({
               {
                 key: "link",
                 icon: <Link2 size={15} />,
-                label: "Sao chép liên kết trang",
+                label: t("Copy page link"),
               },
               { type: "divider" },
-              { key: "png", icon: <Image size={15} />, label: "Xuất ảnh PNG" },
+              { key: "png", icon: <Image size={15} />, label: t("Export PNG image") },
               {
                 key: "svg",
                 icon: <FileCode2 size={15} />,
-                label: "Xuất ảnh SVG",
+                label: t("Export SVG image"),
               },
               {
                 key: "json",
                 icon: <FileJson size={15} />,
-                label: "Xuất sơ đồ JSON",
+                label: t("Export diagram JSON"),
               },
               {
                 key: "mmd",
                 icon: <Code2 size={15} />,
-                label: "Xuất mã Mermaid",
+                label: t("Export Mermaid code"),
               },
               { type: "divider" },
               {
                 key: "png-transparent",
                 icon: <Image size={15} />,
-                label: "PNG nền trong suốt",
+                label: t("PNG with transparent background"),
               },
               {
                 key: "svg-transparent",
                 icon: <FileCode2 size={15} />,
-                label: "SVG nền trong suốt",
+                label: t("SVG with transparent background"),
               },
               { type: "divider" },
               {
                 key: "import",
                 icon: <Upload size={15} />,
-                label: "Nhập JSON hoặc Mermaid…",
+                label: t("Import JSON or Mermaid…"),
               },
             ],
             onClick: async ({ key }) => {
@@ -262,11 +270,15 @@ export default function EditorHeader({
                 try {
                   await copyEditorLink(doc.id, current().id);
                   message.success(
-                    "Đã sao chép liên kết trang. Quyền truy cập vẫn giữ nguyên.",
+                    t(
+                      "Page link copied. Access permissions stay unchanged.",
+                    ),
                   );
                 } catch {
                   message.error(
-                    "Không sao chép được. Bạn có thể dùng địa chỉ trên trình duyệt.",
+                    t(
+                      "Could not copy. You can use the address in your browser instead.",
+                    ),
                   );
                 }
                 return;
@@ -277,7 +289,7 @@ export default function EditorHeader({
                 message.error(
                   error instanceof Error
                     ? error.message
-                    : "Không xuất được tệp.",
+                    : t("Could not export the file."),
                 );
               }
             },
@@ -285,15 +297,16 @@ export default function EditorHeader({
         >
           <Button
             type="primary"
-            aria-label="Xuất và nhập tệp"
+            aria-label={t("Export and import files")}
             className="export-menu icon-export-btn"
             icon={<Download size={16} />}
           >
-            <span>Xuất</span>
+            <span>{t("Export")}</span>
             <ChevronDown size={12} />
           </Button>
         </Dropdown>
       </div>
+      <LanguageSwitch compact />
       <Account beforeLeave={save} />
     </Layout.Header>
   );

@@ -1,3 +1,5 @@
+import { dateLocale, getLocale, t } from "../i18n";
+
 // Keep names and endpoints intact in the document; only normalize search keys.
 export function searchKey(value: string) {
   return value
@@ -22,9 +24,11 @@ export function relativeTime(value: string) {
     0,
     Math.floor((Date.now() - date.getTime()) / 60000),
   );
-  if (minutes < 1) return "Vừa xong";
-  if (minutes < 60) return minutes + " phút trước";
-  if (minutes < 1440) return Math.floor(minutes / 60) + " giờ trước";
-  if (minutes < 10080) return Math.floor(minutes / 1440) + " ngày trước";
-  return date.toLocaleDateString("vi-VN");
+  if (minutes < 1) return t("Just now");
+  if (minutes < 60) return t("{count} minutes ago", { count: minutes });
+  if (minutes < 1440)
+    return t("{count} hours ago", { count: Math.floor(minutes / 60) });
+  if (minutes < 10080)
+    return t("{count} days ago", { count: Math.floor(minutes / 1440) });
+  return date.toLocaleDateString(dateLocale(getLocale()));
 }

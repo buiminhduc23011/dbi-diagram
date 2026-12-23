@@ -2,15 +2,16 @@ import { useMemo, useState } from "react";
 import { Check, Cpu, Globe, Layers, Inbox, PanelsTopLeft } from "lucide-react";
 import { templateCatalog, templatePages } from "../utils/starterFlow";
 import { PreviewCanvas } from "./DiagramPreview";
+import { useI18n } from "../i18n";
 import "./templates.css";
 
 export const templateIcons = [Cpu, Globe, Layers, Inbox, PanelsTopLeft];
 export const templateLabels = [
-  "Máy và PLC",
-  "API và webhook",
-  "Nhà máy IIoT",
-  "Hàng đợi",
-  "Kho tự động",
+  "Machines and PLC",
+  "APIs and webhooks",
+  "Factory IIoT",
+  "Queues",
+  "Automated warehouse",
 ];
 export const templateTones = ["sky", "violet", "mint", "amber", "rose"];
 
@@ -21,12 +22,17 @@ export function TemplateChooser({
   index: number;
   choose: (i: number) => void;
 }) {
+  const { t, locale } = useI18n();
   const [page, setPage] = useState(0);
-  const pages = useMemo(() => templatePages(index), [index]);
+  const pages = useMemo(
+    () => templatePages(index),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [index, locale],
+  );
   const item = templateCatalog[index];
   return (
     <div className="template-browser">
-      <div className="template-list" role="group" aria-label="Chọn mẫu">
+      <div className="template-list" role="group" aria-label={t("Choose a template")}>
         {templateCatalog.map((tpl, i) => {
           const Icon = templateIcons[i];
           return (
@@ -43,8 +49,8 @@ export function TemplateChooser({
                 <Icon size={19} />
               </i>
               <span>
-                {tpl.title}
-                <small>{templateLabels[i]}</small>
+                {t(tpl.title)}
+                <small>{t(templateLabels[i])}</small>
               </span>
               {index === i && <Check size={16} />}
             </button>
@@ -53,7 +59,7 @@ export function TemplateChooser({
       </div>
       <div className="template-detail">
         <PreviewCanvas
-          key={index + "-" + page}
+          key={index + "-" + page + "-" + locale}
           page={pages[page] ?? pages[0]}
         />
         {pages.length > 1 && (
@@ -70,15 +76,17 @@ export function TemplateChooser({
             ))}
           </div>
         )}
-        <h3>{item.title}</h3>
-        <p>{item.summary}</p>
+        <h3>{t(item.title)}</h3>
+        <p>{t(item.summary)}</p>
         <div className="template-meta">
           <strong>
-            {pages.length} trang ·{" "}
-            {pages.reduce((sum, p) => sum + p.nodes.length, 0)} khối
+            {t("{pages} pages · {blocks} blocks", {
+              pages: pages.length,
+              blocks: pages.reduce((sum, p) => sum + p.nodes.length, 0),
+            })}
           </strong>
-          {item.tags.map((t) => (
-            <span key={t}>{t}</span>
+          {item.tags.map((tag) => (
+            <span key={tag}>{tag}</span>
           ))}
         </div>
       </div>

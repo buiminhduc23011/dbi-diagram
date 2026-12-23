@@ -6,14 +6,17 @@ import {
   type ReactNode,
 } from "react";
 import { ConfigProvider, theme } from "antd";
+import enUS from "antd/locale/en_US";
 import viVN from "antd/locale/vi_VN";
 import { antdTheme } from "./antdTheme";
 import { persist, stored } from "../api/storage";
+import { useI18n } from "../i18n";
 
 const ThemeContext = createContext({ dark: false, toggle: () => {} });
 export const useTheme = () => useContext(ThemeContext);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const { locale } = useI18n();
   const [dark, setDark] = useState(() => {
     const saved = stored("flow.theme");
     return saved
@@ -23,6 +26,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale === "vi" ? "vi" : "en";
+  }, [locale]);
   const toggle = () => {
     persist("flow.theme", dark ? "light" : "dark");
     setDark((value) => !value);
@@ -30,7 +36,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return (
     <ThemeContext.Provider value={{ dark, toggle }}>
       <ConfigProvider
-        locale={viVN}
+        locale={locale === "vi" ? viVN : enUS}
         theme={{
           ...antdTheme,
           algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,

@@ -5,6 +5,7 @@ import "@xyflow/react/dist/style.css";
 import "./style.css";
 import { ThemeProvider } from "./theme/useTheme";
 import { http, identify, user } from "./api/session";
+import { t } from "./i18n";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 function render(view: React.ReactNode) {
@@ -31,8 +32,10 @@ async function start() {
     else
       render(
         <Result
-          title="Không thể kết nối máy chủ"
-          extra={<Button onClick={() => location.reload()}>Thử lại</Button>}
+          title={t("Cannot connect to the server")}
+          extra={
+            <Button onClick={() => location.reload()}>{t("Retry")}</Button>
+          }
         />,
       );
     return;
@@ -65,11 +68,11 @@ async function start() {
       render(
         <Result
           status={e.response?.status === 404 ? "404" : "warning"}
-          title="Không thể mở sơ đồ"
+          title={t("Cannot open the diagram")}
           subTitle={
             e.response?.status === 404
-              ? "Sơ đồ không tồn tại hoặc bạn không có quyền truy cập."
-              : "Kiểm tra kết nối và thử lại. Dữ liệu chưa bị thay đổi."
+              ? t("The diagram does not exist or you do not have permission to access it.")
+              : t("Check your connection and try again. No data has been changed.")
           }
           extra={[
             <Button
@@ -77,10 +80,10 @@ async function start() {
               type="primary"
               onClick={() => location.reload()}
             >
-              Thử lại
+              {t("Retry")}
             </Button>,
             <Button key="back" href="/projects">
-              Về dự án
+              {t("Back to projects")}
             </Button>,
           ]}
         />,
@@ -103,8 +106,8 @@ async function start() {
       ) : (
         <Result
           status="403"
-          title="Bạn không có quyền quản trị"
-          extra={<Button href="/projects">Về dự án</Button>}
+          title={t("You do not have administration permission")}
+          extra={<Button href="/projects">{t("Back to projects")}</Button>}
         />
       ),
     );
@@ -115,8 +118,8 @@ async function start() {
     render(
       <Result
         status="404"
-        title="Không tìm thấy trang"
-        extra={<Button href="/projects">Về dự án</Button>}
+        title={t("Page not found")}
+        extra={<Button href="/projects">{t("Back to projects")}</Button>}
       />,
     );
 }
@@ -127,11 +130,11 @@ void start().catch(() =>
   render(
     <Result
       status="warning"
-      title="Không tải được ứng dụng"
-      subTitle="Kiểm tra kết nối hoặc tải lại để mở phiên bản mới nhất."
+      title={t("Could not load the app")}
+      subTitle={t("Check your connection or reload to open the latest version.")}
       extra={
         <Button type="primary" onClick={() => location.reload()}>
-          Tải lại
+          {t("Reload")}
         </Button>
       }
     />,

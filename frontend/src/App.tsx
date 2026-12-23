@@ -126,6 +126,7 @@ import { issues } from "./utils/flowValidator";
 import { fromMermaid } from "./utils/mermaidConverter";
 import { createDiagram, isSynced, type Remote } from "./api/diagramApi";
 import { connect } from "./api/signalrClient";
+import { useI18n } from "./i18n";
 
 function applyDelta<T extends { id: string }>(
   base: T[],
@@ -157,8 +158,8 @@ const findShortcut = /Mac|iPhone|iPad/.test(navigator.platform)
 
 const POPOVER_EDGE_CHIPS: [string, EdgeSemantic][] = [
   ["200 OK", "success"],
-  ["Có", "success"],
-  ["Không", "error"],
+  ["Yes", "success"],
+  ["No", "error"],
   ["Error / 5xx", "error"],
   ["Webhook", "async"],
   ["Signal ON", "signal"],
@@ -198,6 +199,7 @@ function Tool({
 }
 
 function Zoom({ onReset }: { onReset: () => void }) {
+  const { t } = useI18n();
   const { zoom } = useViewport();
   // Keep port / resize hit areas the same physical size on screen no matter
   // the zoom level: the CSS uses 1/zoom to scale the invisible hit padding.
@@ -208,7 +210,7 @@ function Zoom({ onReset }: { onReset: () => void }) {
     );
   }, [zoom]);
   return (
-    <Tooltip title="Đặt lại tỷ lệ 100%" mouseEnterDelay={0.45}>
+    <Tooltip title={t("Reset zoom to 100%")} mouseEnterDelay={0.45}>
       <button type="button" className="zoom-value" onClick={onReset}>
         {Math.round(zoom * 100)}%
       </button>
@@ -217,6 +219,7 @@ function Zoom({ onReset }: { onReset: () => void }) {
 }
 
 export default function App() {
+  const { t, locale } = useI18n();
   const s = useFlowStore(),
     p = current(),
     rf = useReactFlow<FNode>(),
@@ -586,7 +589,7 @@ export default function App() {
       )
     ) {
       message.info(
-        "Hãy hiện và mở khóa các lớp cần sắp xếp trước khi bố trí toàn trang.",
+        t("Show and unlock the layers before arranging the whole page."),
       );
       return;
     }
@@ -606,7 +609,7 @@ export default function App() {
   ) => {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
-      message.info("Hãy hiện và mở khóa một lớp trước khi thêm khối.");
+      message.info(t("Show and unlock a layer before adding a block."));
       return;
     }
     const rect = canvas.current!.getBoundingClientRect(),
@@ -616,7 +619,7 @@ export default function App() {
           x: rect.left + rect.width * 0.5,
           y: rect.top + rect.height * 0.48,
         });
-    const n = node(shape, defaultLabels[shape], pt.x, pt.y);
+    const n = node(shape, t(defaultLabels[shape]), pt.x, pt.y);
     n.data.layer = layer.id;
     const w = n.width!,
       h = n.height!;
@@ -695,13 +698,13 @@ export default function App() {
               !existing.has("no") &&
               !existing.has("không")
             ) {
-              lbl = "Không";
+              lbl = t("No");
               sem = "error";
             } else if (!existing.has("yes") && !existing.has("có")) {
-              lbl = "Có";
+              lbl = t("Yes");
               sem = "success";
             } else if (!existing.has("no") && !existing.has("không")) {
-              lbl = "Không";
+              lbl = t("No");
               sem = "error";
             }
           }
@@ -1294,7 +1297,9 @@ export default function App() {
     clientY?: number,
   ) => {
     if (isEdgeLocked(p, edgeObj)) {
-      message.info("Mở khóa lớp của cả hai khối để sửa đường nối.");
+      message.info(
+        t("Unlock the layers of both blocks to edit the connection."),
+      );
       return;
     }
     const rect = canvas.current?.getBoundingClientRect();
@@ -1358,7 +1363,7 @@ export default function App() {
       const locked = p.layers.find((l) => l.id === n.data.layer)?.locked;
       return [
         item(
-          "Sửa nhãn",
+          t("Edit label"),
           () =>
             document
               .querySelector(
@@ -1369,9 +1374,9 @@ export default function App() {
           <Pencil size={14} />,
         ),
         group(
-          "Đổi loại khối",
+          t("Change block type"),
           shapes.map((shape) =>
-            item(names[shape], () =>
+            item(t(names[shape]), () =>
               s.pageEdit((pg) => {
                 const dst = pg.nodes.find((v) => v.id === n.id)!;
                 const defaults = node(shape, dst.data.label, 0, 0);
@@ -1393,7 +1398,7 @@ export default function App() {
           <Shapes size={14} />,
         ),
         item(
-          "Mô phỏng từ đây",
+          t("Simulate from here"),
           () => {
             s.select([n.id]);
             setSimRequest((i) => i + 1);
@@ -1402,11 +1407,11 @@ export default function App() {
           n.data.shape === "group",
           <Play size={14} />,
         ),
-        item("Sao chép", () => copySelection(), false, <Copy size={14} />),
-        item("Cắt", () => copySelection(true), locked, <Scissors size={14} />),
-        item("Nhân bản", duplicate, locked, <CopyPlus size={14} />),
+        item(t("Copy"), () => copySelection(), false, <Copy size={14} />),
+        item(t("Cut"), () => copySelection(true), locked, <Scissors size={14} />),
+        item(t("Duplicate"), duplicate, locked, <CopyPlus size={14} />),
         group(
-          "Chuyển đến lớp",
+          t("Move to layer"),
           p.layers.map((l) => ({
             ...item(
               l.name,
@@ -1421,24 +1426,24 @@ export default function App() {
           locked,
           <Layers3 size={14} />,
         ),
-        item("Xóa", removeSelection, locked, <Trash2 size={14} />),
+        item(t("Delete"), removeSelection, locked, <Trash2 size={14} />),
       ];
     }
     if (line) {
       if (isEdgeLocked(p, line)) {
-        return [item("Đường nối thuộc lớp đã khóa", () => {}, true)];
+        return [item(t("Connection belongs to a locked layer"), () => {}, true)];
       }
       const change = (fn: (e: Edge) => void) =>
         s.pageEdit((pg) => fn(pg.edges.find((e) => e.id === line.id)!));
       const curMeta = (line.data ?? {}) as EdgeMeta;
       return [
         item(
-          "Chèn bước vào đây",
+          t("Insert step here"),
           () =>
             s.pageEdit((pg) => {
               const step = node(
                 "process",
-                "Bước xử lý",
+                t("Process step"),
                 pos.x - 88,
                 pos.y - 28,
               );
@@ -1459,9 +1464,9 @@ export default function App() {
           <PlusCircle size={14} />,
         ),
         group(
-          "Loại kết nối",
+          t("Connection type"),
           (Object.keys(EDGE_SEMANTICS) as EdgeSemantic[]).map((sem) =>
-            item(EDGE_SEMANTICS[sem].label, () =>
+            item(t(EDGE_SEMANTICS[sem].label), () =>
               change((e) => applyEdgeSemantic(e, sem)),
             ),
           ),
@@ -1469,22 +1474,24 @@ export default function App() {
           <Sparkles size={14} />,
         ),
         group(
-          "Nhãn nhanh",
+          t("Quick labels"),
           POPOVER_EDGE_CHIPS.map(([v, sem]) =>
-            item(v, () =>
+            item(t(v), () =>
               change((e) => {
-                e.label = v;
+                e.label = t(v);
                 applyEdgeSemantic(e, sem);
               }),
             ),
           ).concat(
-            item("Tùy chỉnh…", () => openEdgeEditor(line, menu.x, menu.y)),
+            item(t("Custom…"), () => openEdgeEditor(line, menu.x, menu.y)),
           ),
           false,
           <Tag size={14} />,
         ),
         item(
-          curMeta.bidirectional ? "Một chiều (→)" : "Đồng bộ hai chiều (↔)",
+          curMeta.bidirectional
+            ? t("One-way (→)")
+            : t("Bidirectional sync (↔)"),
           () =>
             change((e) =>
               applyEdgeSemantic(
@@ -1497,7 +1504,7 @@ export default function App() {
           <Repeat size={14} />,
         ),
         item(
-          "Đảo chiều",
+          t("Reverse direction"),
           () =>
             change((e) => {
               [e.source, e.target] = [e.target, e.source];
@@ -1510,9 +1517,9 @@ export default function App() {
           <ArrowLeftRight size={14} />,
         ),
         group(
-          "Kiểu đường nối",
+          t("Connection line style"),
           ["SmoothStep", "Straight", "Bezier"].map((v) =>
-            item(v, () =>
+            item(t(v === "Bezier" ? "Bézier curve" : v === "Straight" ? "Straight line" : "Rounded orthogonal"), () =>
               change((e) => {
                 e.type = v === "Bezier" ? "default" : v.toLowerCase();
               }),
@@ -1521,34 +1528,34 @@ export default function App() {
           false,
           <Spline size={14} />,
         ),
-        item("Xóa kết nối", removeSelection, false, <Trash2 size={14} />),
+        item(t("Delete connection"), removeSelection, false, <Trash2 size={14} />),
       ];
     }
     return [
       group(
-        "Thêm khối",
-        shapes.map((shape) => item(names[shape], () => add(shape, pos))),
+        t("Add block"),
+        shapes.map((shape) => item(t(names[shape]), () => add(shape, pos))),
         !layer,
         <Plus size={14} />,
       ),
       item(
-        "Dán vào đây",
+        t("Paste here"),
         () => pasteSelection(pos),
         !s.clipboard.nodes.length || !layer,
         <ClipboardPaste size={14} />,
       ),
-      item("Chọn tất cả", selectAll, false, <CheckSquare size={14} />),
+      item(t("Select all"), selectAll, false, <CheckSquare size={14} />),
       group(
-        "Tự sắp xếp",
+        t("Auto layout"),
         [
           item(
-            "Dọc (TB)",
+            t("Vertical (TB)"),
             () => runAutoLayout("TB"),
             false,
             <ArrowDown size={14} />,
           ),
           item(
-            "Ngang (LR)",
+            t("Horizontal (LR)"),
             () => runAutoLayout("LR"),
             false,
             <ArrowRight size={14} />,
@@ -1557,7 +1564,7 @@ export default function App() {
         false,
         <Network size={14} />,
       ),
-      item("Vừa khung (Shift 1)", fit, false, <Scan size={14} />),
+      item(t("Fit to frame (Shift 1)"), fit, false, <Scan size={14} />),
     ];
   }
   const palette = (
@@ -1598,7 +1605,7 @@ export default function App() {
   function startFlow(kind: StarterKind) {
     const layer = p.layers.find((l) => l.visible && !l.locked);
     if (!layer) {
-      message.info("Hãy hiện và mở khóa một lớp để thêm luồng mẫu.");
+      message.info(t("Show and unlock a layer to add a starter flow."));
       return;
     }
     s.pageEdit((pg) => addStarter(pg, kind, layer.id));
@@ -1619,7 +1626,7 @@ export default function App() {
           f.name
         ).slice(0, 200);
         if (!(await flush())) {
-          message.warning("Hãy đồng bộ sơ đồ hiện tại trước khi nhập.");
+          message.warning(t("Sync the current diagram before importing."));
           return;
         }
         const current = useFlowStore.getState().doc;
@@ -1627,14 +1634,18 @@ export default function App() {
           const imported = await createDiagram(title, pages, current.projectId);
           if (useFlowStore.getState().doc !== current) {
             message.info(
-              "Đã nhập tệp vào dự án và giữ lại sơ đồ đang chỉnh sửa.",
+              t(
+                "The file was imported into the project and the diagram being edited was kept.",
+              ),
             );
             return;
           }
           s.open(imported);
         } catch {
           message.error(
-            "Không thể tạo sơ đồ từ tệp này. Hãy kiểm tra nội dung và kết nối.",
+            t(
+              "Could not create a diagram from this file. Check the content and connection.",
+            ),
           );
           return;
         }
@@ -1649,16 +1660,16 @@ export default function App() {
       setPanel("");
       message.success(
         /\.json$/i.test(f.name)
-          ? "Đã nhập thành sơ đồ mới."
-          : "Đã thêm trang từ tệp Mermaid.",
+          ? t("Imported as a new diagram.")
+          : t("Added a page from the Mermaid file."),
       );
     } catch (e) {
       message.error(
         e instanceof SyntaxError
-          ? "Tệp JSON không hợp lệ."
+          ? t("Invalid JSON file.")
           : e instanceof Error
             ? e.message.slice(0, 200)
-            : "Không đọc được tệp.",
+            : t("Could not read the file."),
       );
     }
   }
@@ -1681,9 +1692,9 @@ export default function App() {
   const hasFlowShapes = p.nodes.some((n) => n.data.shape !== "group");
   const commands: Command[] = [
     {
-      title: "Chèn khối nhanh",
+      title: t("Quick insert block"),
       icon: PlusCircle,
-      keywords: "insert add",
+      keywords: "insert add chen khoi nhanh",
       shortcut: "/",
       run: () => {
         setPanel("");
@@ -1691,9 +1702,9 @@ export default function App() {
       },
     },
     {
-      title: "Vừa khung",
+      title: t("Fit to frame"),
       icon: Scan,
-      keywords: "fit zoom",
+      keywords: "fit zoom vua khung",
       shortcut: "Shift 1",
       run: () => {
         setPanel("");
@@ -1701,69 +1712,69 @@ export default function App() {
       },
     },
     {
-      title: "Thư viện mẫu",
+      title: t("Template gallery"),
       icon: LayoutTemplate,
-      keywords: "template",
+      keywords: "template thu vien mau",
       run: () => toggle("templates"),
     },
     {
-      title: "Kiểm tra luồng",
+      title: t("Validate flow"),
       icon: ShieldCheck,
-      keywords: "validate check",
+      keywords: "validate check kiem tra luong",
       run: () => toggle("validate"),
     },
     {
-      title: "Mô phỏng luồng",
+      title: t("Simulate flow"),
       icon: Play,
-      keywords: "run simulate",
+      keywords: "run simulate mo phong luong",
       run: () => toggle("simulate"),
     },
     {
-      title: "Mã Mermaid",
+      title: t("Mermaid code"),
       icon: Code2,
-      keywords: "code",
+      keywords: "code ma mermaid",
       run: () => toggle("mermaid"),
     },
     {
-      title: "Lịch sử phiên bản",
+      title: t("Version history"),
       icon: History,
-      keywords: "history snapshot version",
+      keywords: "history snapshot version lich su phien ban",
       run: () => toggle("history"),
     },
     {
-      title: "Trình chiếu",
+      title: t("Present"),
       icon: Presentation,
-      keywords: "presentation",
+      keywords: "presentation trinh chieu",
       run: presentDiagram,
     },
     {
-      title: "Chuyển sơ đồ",
+      title: t("Switch diagram"),
       icon: FileStack,
-      keywords: "workspace",
+      keywords: "workspace chuyen so do",
       run: () => toggle("workspace"),
     },
     {
-      title: dark ? "Giao diện sáng" : "Giao diện tối",
+      title: dark ? t("Light theme") : t("Dark theme"),
       icon: SlidersHorizontal,
-      keywords: "theme dark light",
+      keywords: "theme dark light giao dien",
       run: () => {
         setPanel("");
         toggleTheme();
       },
     },
     {
-      title: "Phím tắt",
+      title: t("Keyboard shortcuts"),
       icon: Keyboard,
-      keywords: "shortcuts",
+      keywords: "shortcuts phim tat",
       shortcut: "?",
       run: () => toggle("shortcuts"),
     },
   ];
   if (!compact)
     commands.push({
-      title: focusMode ? "Thoát tập trung" : "Chế độ tập trung",
+      title: focusMode ? t("Exit focus mode") : t("Focus mode"),
       icon: Maximize2,
-      keywords: "focus",
+      keywords: "focus tap trung",
       shortcut: "F",
       run: toggleFocus,
     });
@@ -1825,19 +1836,23 @@ export default function App() {
         importFile={() => file.current?.click()}
       />
 
-      <section className="editor-tools" aria-label="Chỉnh sửa sơ đồ">
-        <div className="command-bar" role="toolbar" aria-label="Công cụ sơ đồ">
+      <section className="editor-tools" aria-label={t("Edit diagram")}>
+        <div
+          className="command-bar"
+          role="toolbar"
+          aria-label={t("Diagram tools")}
+        >
           {!compact && (
             <>
               <Tool
-                title="Chọn (V)"
+                title={t("Select (V)")}
                 active={!panning}
                 onClick={() => setHand(false)}
               >
                 <MousePointer2 size={16} />
               </Tool>
               <Tool
-                title="Di chuyển (H)"
+                title={t("Pan (H)")}
                 active={panning}
                 onClick={() => setHand(true)}
               >
@@ -1846,19 +1861,22 @@ export default function App() {
               <i className="divider" />
             </>
           )}
-          <Tool title="Chèn khối nhanh (/)" onClick={openCanvasQuickInsert}>
+          <Tool
+            title={t("Quick insert block (/)")}
+            onClick={openCanvasQuickInsert}
+          >
             <PlusCircle size={16} />
-            <span className="cmd-label">Thêm khối</span>
+            <span className="cmd-label">{t("Add block")}</span>
           </Tool>
           <Tool
-            title="Hoàn tác (Ctrl Z)"
+            title={t("Undo (Ctrl Z)")}
             disabled={!s.past.length}
             onClick={() => s.undo()}
           >
             <Undo2 size={16} />
           </Tool>
           <Tool
-            title="Làm lại (Ctrl Y)"
+            title={t("Redo (Ctrl Y)")}
             disabled={!s.future.length}
             onClick={() => s.undo(true)}
           >
@@ -1872,25 +1890,25 @@ export default function App() {
                 {
                   key: "TB",
                   icon: <ArrowDown size={14} />,
-                  label: "Dọc từ trên xuống",
+                  label: t("Vertical top to bottom"),
                 },
                 {
                   key: "LR",
                   icon: <ArrowRight size={14} />,
-                  label: "Ngang từ trái sang phải",
+                  label: t("Horizontal left to right"),
                 },
               ],
               onClick: ({ key }) => runAutoLayout(key as "TB" | "LR"),
             }}
           >
-            <Tooltip title="Tự sắp xếp" mouseEnterDelay={0.45}>
+            <Tooltip title={t("Auto layout")} mouseEnterDelay={0.45}>
               <button
                 type="button"
                 className="tool icon-dropdown-btn"
-                aria-label="Tự sắp xếp"
+                aria-label={t("Auto layout")}
               >
                 <Network size={16} />
-                <span className="cmd-label">Sắp xếp</span>
+                <span className="cmd-label">{t("Arrange")}</span>
                 <ChevronDown size={11} />
               </button>
             </Tooltip>
@@ -1899,9 +1917,11 @@ export default function App() {
             title={
               hasFlowShapes
                 ? pageIssues.length
-                  ? `Kiểm tra (${pageIssues.length} vấn đề)`
-                  : "Không phát hiện lỗi"
-                : "Kiểm tra luồng"
+                  ? t("Validate ({count} issues)", {
+                      count: pageIssues.length,
+                    })
+                  : t("No issues found")
+                : t("Validate flow")
             }
             mouseEnterDelay={0.45}
           >
@@ -1911,11 +1931,11 @@ export default function App() {
                 "tool validate-btn " + (panel === "validate" ? "active" : "")
               }
               aria-pressed={panel === "validate"}
-              aria-label="Kiểm tra luồng"
+              aria-label={t("Validate flow")}
               onClick={() => toggle("validate")}
             >
               <ShieldCheck size={16} />
-              <span className="cmd-label">Kiểm tra</span>
+              <span className="cmd-label">{t("Validate")}</span>
               {hasFlowShapes && (
                 <em
                   className={
@@ -1931,16 +1951,20 @@ export default function App() {
           <button
             type="button"
             className={"find-tool" + (panel === "find" ? " active" : "")}
-            aria-label={`Tìm khối và lệnh (${findShortcut})`}
+            aria-label={t("Find blocks and commands ({shortcut})", {
+              shortcut: findShortcut,
+            })}
             onClick={() => setPanel("find")}
           >
             <Search size={14} />
-            <span>Tìm khối hoặc lệnh</span>
+            <span>{t("Find blocks or commands")}</span>
             <kbd>{findShortcut}</kbd>
           </button>
           <Tooltip
             title={
-              panel === "simulate" ? "Dừng mô phỏng" : "Mô phỏng từng bước"
+              panel === "simulate"
+                ? t("Stop simulation")
+                : t("Simulate step by step")
             }
             placement="bottom"
             mouseEnterDelay={0.45}
@@ -1951,7 +1975,9 @@ export default function App() {
                 "sim-btn sim-btn-wide" + (panel === "simulate" ? " active" : "")
               }
               aria-label={
-                panel === "simulate" ? "Dừng mô phỏng" : "Mô phỏng luồng"
+                panel === "simulate"
+                  ? t("Stop simulation")
+                  : t("Simulate flow")
               }
               onClick={() => toggle("simulate")}
             >
@@ -1960,13 +1986,17 @@ export default function App() {
               ) : (
                 <Play size={14} fill="currentColor" />
               )}
-              <span>{panel === "simulate" ? "Dừng" : "Mô phỏng"}</span>
+              <span>
+                {panel === "simulate" ? t("Stop") : t("Simulate")}
+              </span>
             </button>
           </Tooltip>
           <i className="divider" />
           {!compact && (
             <Tool
-              title={focusMode ? "Thoát tập trung (F)" : "Tập trung (F)"}
+              title={
+                focusMode ? t("Exit focus mode (F)") : t("Focus (F)")
+              }
               active={focusMode}
               onClick={toggleFocus}
             >
@@ -1974,7 +2004,7 @@ export default function App() {
             </Tool>
           )}
           <Tool
-            title="Bật hoặc tắt bảng thuộc tính"
+            title={t("Show or hide properties panel")}
             active={inspect && (compact || !DOCKED_PANELS.has(panel))}
             onClick={() => showInspector(!inspect)}
           >
@@ -2031,15 +2061,17 @@ export default function App() {
           >
             {present && (
               <div className="present-controls">
-                <Button onClick={() => toggle("simulate")}>Mô phỏng</Button>
+                <Button onClick={() => toggle("simulate")}>
+                  {t("Simulate")}
+                </Button>
                 <Button onClick={() => setPresent(false)}>
-                  Thoát trình chiếu
+                  {t("Exit presentation")}
                 </Button>
               </div>
             )}
             {!present && !lib && (
               <div className="canvas-lib-toggle">
-                <Tool title="Mở thư viện" onClick={() => showLib(true)}>
+                <Tool title={t("Open library")} onClick={() => showLib(true)}>
                   <PanelLeftOpen size={16} />
                 </Tool>
               </div>
@@ -2254,38 +2286,39 @@ export default function App() {
                       style={{ left: v.x, top: v.y }}
                     >
                       <MousePointer2 size={17} />
-                      Người sửa {id.slice(-3)}
+                      {t("Editor {id}", { id: id.slice(-3) })}
                     </span>
                   ))}
               </ViewportPortal>
             </ReactFlow>
 
             {p.nodes.length === 0 && dismissed !== p.id && !present && (
-              <section className="starter-card" aria-label="Bắt đầu sơ đồ">
+              <section className="starter-card" aria-label={t("Start diagram")}>
                 <button
                   className="dismiss-starter"
-                  aria-label="Ẩn gợi ý"
+                  aria-label={t("Hide suggestion")}
                   onClick={() => dismiss(p.id)}
                 >
                   ×
                 </button>
-                <h2>Bắt đầu sơ đồ</h2>
+                <h2>{t("Start a diagram")}</h2>
                 <p>
-                  Nhấp đúp vào vùng trống để thêm khối hoặc chọn một luồng bên
-                  dưới.
+                  {t(
+                    "Double-click the empty canvas to add a block or choose a starter flow below.",
+                  )}
                 </p>
                 <div className="starter-options">
                   <button type="button" onClick={() => startFlow("linear")}>
                     <MoveRight size={20} />
-                    <span>Tuần tự</span>
+                    <span>{t("Sequential")}</span>
                   </button>
                   <button type="button" onClick={() => startFlow("decision")}>
                     <GitBranch size={20} />
-                    <span>Rẽ nhánh</span>
+                    <span>{t("Branching")}</span>
                   </button>
                   <button type="button" onClick={() => startFlow("machine")}>
                     <Cpu size={20} />
-                    <span>Máy PLC</span>
+                    <span>{t("PLC machine")}</span>
                   </button>
                   <button type="button" onClick={() => startFlow("api")}>
                     <Globe size={20} />
@@ -2299,14 +2332,14 @@ export default function App() {
                     onClick={() => setPanel("templates")}
                   >
                     <LayoutTemplate size={15} />
-                    Xem tất cả mẫu
+                    {t("See all templates")}
                   </button>
                   <button
                     type="button"
                     className="browse-shapes"
                     onClick={() => file.current?.click()}
                   >
-                    Nhập JSON hoặc Mermaid
+                    {t("Import JSON or Mermaid")}
                   </button>
                 </div>
               </section>
@@ -2319,7 +2352,7 @@ export default function App() {
                 <div
                   className="alignment"
                   role="toolbar"
-                  aria-label="Công cụ vùng chọn"
+                  aria-label={t("Selection tools")}
                 >
                   {s.selected.length > 1 ? (
                     <>
@@ -2335,18 +2368,18 @@ export default function App() {
                       ].map((I, i) => (
                         <Tool
                           key={i}
-                          title={
+                          title={t(
                             [
-                              "Căn trái",
-                              "Căn giữa theo chiều ngang",
-                              "Căn phải",
-                              "Căn trên",
-                              "Căn giữa theo chiều dọc",
-                              "Căn dưới",
-                              "Chia đều theo chiều ngang",
-                              "Chia đều theo chiều dọc",
-                            ][i]
-                          }
+                              "Align left",
+                              "Align horizontal centers",
+                              "Align right",
+                              "Align top",
+                              "Align vertical centers",
+                              "Align bottom",
+                              "Distribute horizontally",
+                              "Distribute vertically",
+                            ][i],
+                          )}
                           onClick={() => align(i)}
                         >
                           <I size={15} />
@@ -2354,13 +2387,13 @@ export default function App() {
                       ))}
                       <i className="divider" />
                       <Tool
-                        title="Nhân bản vùng chọn (Ctrl D)"
+                        title={t("Duplicate selection (Ctrl D)")}
                         onClick={duplicate}
                       >
                         <Copy size={14} />
                       </Tool>
                       <Tool
-                        title="Xóa vùng chọn (Del)"
+                        title={t("Delete selection (Del)")}
                         danger
                         onClick={removeSelection}
                       >
@@ -2374,8 +2407,8 @@ export default function App() {
                           <button
                             key={c}
                             type="button"
-                            title={"Tô màu " + c}
-                            aria-label={"Tô màu " + c}
+                            title={t("Fill color {color}", { color: c })}
+                            aria-label={t("Fill color {color}", { color: c })}
                             className={
                               singleNode.data.fill.toLowerCase() === c
                                 ? "picked"
@@ -2396,7 +2429,7 @@ export default function App() {
                       <i className="divider" />
                       {singleNode.data.shape !== "group" && (
                         <Tool
-                          title="Mô phỏng từ bước này"
+                          title={t("Simulate from this step")}
                           onClick={() => {
                             setSimRequest((i) => i + 1);
                             setPanel("simulate");
@@ -2405,11 +2438,11 @@ export default function App() {
                           <Play size={14} />
                         </Tool>
                       )}
-                      <Tool title="Nhân bản (Ctrl D)" onClick={duplicate}>
+                      <Tool title={t("Duplicate (Ctrl D)")} onClick={duplicate}>
                         <Copy size={14} />
                       </Tool>
                       <Tool
-                        title="Xóa khối (Del)"
+                        title={t("Delete block (Del)")}
                         danger
                         onClick={removeSelection}
                       >
@@ -2427,11 +2460,11 @@ export default function App() {
                             return (
                               <Tooltip
                                 key={sem}
-                                title={EDGE_SEMANTICS[sem].label}
+                                title={t(EDGE_SEMANTICS[sem].label)}
                               >
                                 <button
                                   type="button"
-                                  aria-label={EDGE_SEMANTICS[sem].label}
+                                  aria-label={t(EDGE_SEMANTICS[sem].label)}
                                   className={active ? "picked" : ""}
                                   style={{
                                     background: EDGE_SEMANTICS[sem].color,
@@ -2453,13 +2486,13 @@ export default function App() {
                       </div>
                       <i className="divider" />
                       <Tool
-                        title="Sửa nhãn kết nối"
+                        title={t("Edit connection label")}
                         onClick={() => openEdgeEditor(selectedEdge)}
                       >
                         <Tag size={14} />
                       </Tool>
                       <Tool
-                        title="Chuyển kết nối một hoặc hai chiều"
+                        title={t("Switch one-way or two-way connection")}
                         active={
                           !!(selectedEdge.data as EdgeMeta | undefined)
                             ?.bidirectional
@@ -2483,7 +2516,7 @@ export default function App() {
                         <Repeat size={14} />
                       </Tool>
                       <Tool
-                        title="Bật hoặc tắt hiệu ứng"
+                        title={t("Toggle motion effect")}
                         active={!!selectedEdge.animated}
                         onClick={() =>
                           s.pageEdit((pg) => {
@@ -2497,7 +2530,7 @@ export default function App() {
                         <Sparkles size={14} />
                       </Tool>
                       <Tool
-                        title="Đảo chiều"
+                        title={t("Reverse direction")}
                         onClick={() =>
                           s.pageEdit((pg) => {
                             const target = pg.edges.find(
@@ -2517,7 +2550,7 @@ export default function App() {
                       </Tool>
                       <i className="divider" />
                       <Tool
-                        title="Xóa kết nối (Del)"
+                        title={t("Delete connection (Del)")}
                         danger
                         onClick={removeSelection}
                       >
@@ -2531,27 +2564,30 @@ export default function App() {
             <div className="zoom-strip">
               {compact && (
                 <Tool
-                  title="Di chuyển (H)"
+                  title={t("Pan (H)")}
                   active={panning}
                   onClick={() => setHand((v) => !v)}
                 >
                   <Hand size={15} />
                 </Tool>
               )}
-              <Tool title="Thu nhỏ" onClick={() => rf.zoomOut()}>
+              <Tool title={t("Zoom out")} onClick={() => rf.zoomOut()}>
                 <Minus size={15} />
               </Tool>
               <Zoom onReset={() => rf.zoomTo(1, { duration: 200 })} />
-              <Tool title="Phóng to" onClick={() => rf.zoomIn()}>
+              <Tool title={t("Zoom in")} onClick={() => rf.zoomIn()}>
                 <Plus size={15} />
               </Tool>
               <i className="divider" />
-              <Tool title="Vừa khung (Shift 1)" onClick={fit}>
+              <Tool
+                title={t("Fit to frame (Shift 1)")}
+                onClick={fit}
+              >
                 <Scan size={15} />
               </Tool>
               {!focusMode && (
                 <Tool
-                  title="Bật hoặc tắt bản đồ thu nhỏ"
+                  title={t("Show or hide minimap")}
                   active={showMap}
                   onClick={() => toggleMap(!showMap)}
                 >
@@ -2589,37 +2625,41 @@ export default function App() {
         ) : (
           <span>
             {s.selected.length
-              ? `Đã chọn ${s.selected.length} khối`
+              ? t("{count} blocks selected", { count: s.selected.length })
               : s.edgeId
-                ? "Đã chọn đường nối"
-                : "Nhấn / để chèn khối · Giữ Space để di chuyển"}
+                ? t("Connection selected")
+                : t("Press / to insert a block · Hold Space to pan")}
           </span>
         )}
         <i className="divider" />
         <span>
           <Layers3 size={12} />
-          {p.layers.length} lớp
+          {t("{count} layers", { count: p.layers.length })}
         </span>
         <i className="divider" />
         <span>
-          {p.nodes.length} khối · {p.edges.length} dây
+          {t("{blocks} blocks · {wires} wires", {
+            blocks: p.nodes.length,
+            wires: p.edges.length,
+          })}
         </span>
         <div className="grow" />
         <span>
-          Lưới <b>{settings.grid} px</b>
+          {t("Grid")} <b>{settings.grid} px</b>
         </span>
         <i className="divider" />
         <button
           type="button"
           onClick={() => configure({ ...settings, snap: !settings.snap })}
         >
-          Căn lưới <b>{settings.snap ? "bật" : "tắt"}</b>
+          {t("Snap to grid")}{" "}
+          <b>{settings.snap ? t("on") : t("off")}</b>
         </button>
         <i className="divider" />
-        <Tooltip title="Phím tắt">
+        <Tooltip title={t("Keyboard shortcuts")}>
           <button
             type="button"
-            aria-label="Phím tắt"
+            aria-label={t("Keyboard shortcuts")}
             onClick={() => setPanel("shortcuts")}
           >
             <Keyboard size={14} />
@@ -2630,7 +2670,7 @@ export default function App() {
       {compact && (
         <Drawer
           open={!!mobilePane}
-          title={lib ? "Thư viện khối" : "Thuộc tính"}
+          title={lib ? t("Block library") : t("Properties")}
           placement={lib ? "left" : "right"}
           width="min(300px, 90vw)"
           rootClassName="mobile-pane"
@@ -2677,7 +2717,7 @@ export default function App() {
           <input
             className="edge-input"
             autoFocus
-            placeholder="Nhãn kết nối (200 OK, Signal ON…)"
+            placeholder={t("Connection label (200 OK, Signal ON…)")}
             value={edgeEdit.draft}
             onChange={(ev) =>
               setEdgeEdit({ ...edgeEdit, draft: ev.target.value })
@@ -2697,9 +2737,9 @@ export default function App() {
               <button
                 type="button"
                 key={lbl}
-                onClick={() => commitEdgeEdit(lbl, sem)}
+                onClick={() => commitEdgeEdit(t(lbl), sem)}
               >
-                {lbl}
+                {t(lbl)}
               </button>
             ))}
             <button

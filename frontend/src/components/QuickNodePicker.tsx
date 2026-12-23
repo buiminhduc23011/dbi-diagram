@@ -11,6 +11,7 @@ import {
 } from "../model";
 import { glyphs } from "./nodes/CustomShapeNode";
 import { matchWords } from "../utils/text";
+import { useI18n } from "../i18n";
 
 export function QuickNodePicker({
   x,
@@ -25,6 +26,7 @@ export function QuickNodePicker({
   onPick: (shape: Shape) => void;
   onClose: () => void;
 }) {
+  const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -35,14 +37,15 @@ export function QuickNodePicker({
     const match = matchWords(query);
     return list.filter((k) => {
       const hay =
-        `${names[k]} ${shapeKeywords[k]} ${categoryLabels[shapeCategory[k]]}`.toLowerCase();
+        `${t(names[k])} ${shapeKeywords[k]} ${t(categoryLabels[shapeCategory[k]])}`.toLowerCase();
       return match(hay);
     });
-  }, [query, connecting]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, connecting, locale]);
 
   useEffect(() => {
     setActiveIdx(0);
-  }, [query]);
+  }, [query, locale]);
 
   useEffect(() => {
     boxRef.current
@@ -70,17 +73,17 @@ export function QuickNodePicker({
       className="quick-picker"
       style={{ left, top }}
       role="dialog"
-      aria-label={connecting ? "Nối tới khối mới" : "Chèn nhanh khối"}
+      aria-label={connecting ? t("Connect to a new block") : t("Quick insert block")}
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="quick-picker-head">
         <Search size={14} />
         <input
           ref={inputRef}
-          aria-label="Tìm loại khối"
+          aria-label={t("Search block type")}
           type="text"
           value={query}
-          placeholder={connecting ? "Nối đến khối…" : "Tìm khối, API, PLC…"}
+          placeholder={connecting ? t("Connect to a block…") : t("Search blocks, API, PLC…")}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
@@ -124,14 +127,14 @@ export function QuickNodePicker({
                 <Icon size={14} />
               </span>
               <span className="qp-copy">
-                <strong>{names[k]}</strong>
-                <small>{categoryLabels[shapeCategory[k]]}</small>
+                <strong>{t(names[k])}</strong>
+                <small>{t(categoryLabels[shapeCategory[k]])}</small>
               </span>
             </button>
           );
         })}
         {!filtered.length && (
-          <p className="qp-empty">Không tìm thấy khối phù hợp.</p>
+          <p className="qp-empty">{t("No matching blocks found.")}</p>
         )}
       </div>
     </div>

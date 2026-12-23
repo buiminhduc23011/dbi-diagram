@@ -11,6 +11,7 @@ import type { SaveStatus } from "../api/useDocumentSave";
 import type { Doc } from "../model";
 import { download } from "../utils/exportUtils";
 import { useFlowStore } from "../store/useFlowStore";
+import { useI18n } from "../i18n";
 
 export default function SaveFeedback({
   status,
@@ -19,6 +20,7 @@ export default function SaveFeedback({
   status: SaveStatus;
   retry: () => Promise<boolean>;
 }) {
+  const { t } = useI18n();
   const doc = useFlowStore((s) => s.doc);
   const [recovery, setRecovery] = useState<Doc>();
   const [busy, setBusy] = useState(false);
@@ -34,7 +36,7 @@ export default function SaveFeedback({
     setBusy(true);
     try {
       const fresh = await createDiagram(
-        active.title.slice(0, 185) + " (khôi phục)",
+        active.title.slice(0, 185) + t(" (recovered)"),
         active.pages,
         doc.projectId,
       );
@@ -43,9 +45,13 @@ export default function SaveFeedback({
         setRecovery(undefined);
         useFlowStore.getState().open(fresh);
       }
-      message.success("Đã tạo bản sao trong dự án. Sơ đồ gốc được giữ nguyên.");
+      message.success(
+        t("A copy was created in the project. The original diagram is unchanged."),
+      );
     } catch {
-      message.error("Chưa thể tạo bản sao. Hãy tải tệp JSON để giữ bản sửa.");
+      message.error(
+        t("Could not create a copy yet. Download the JSON file to keep your edits."),
+      );
     } finally {
       setBusy(false);
     }
@@ -57,14 +63,14 @@ export default function SaveFeedback({
       icon={<FileDown size={14} />}
       onClick={() => void download("json", active, active.pages[0])}
     >
-      Tải JSON
+      {t("Download JSON")}
     </Button>
   );
   if (recovery)
     return (
       <Modal
         open
-        title="Có bản nháp chưa đồng bộ"
+        title={t("An unsynced draft is available")}
         keyboard={false}
         maskClosable={false}
         closable={false}
@@ -78,32 +84,40 @@ export default function SaveFeedback({
                 setRecovery(undefined);
               }}
             >
-              Bỏ bản nháp
+              {t("Discard draft")}
             </Button>
             <Button
               type="primary"
               loading={busy}
               onClick={() => void saveCopy()}
             >
-              Khôi phục thành bản sao
+              {t("Recover as copy")}
             </Button>
           </div>
         }
       >
         <p>
-          Bản sửa của “{recovery.title}” trên thiết bị này khác với bản trên máy
-          chủ. Bạn có thể mở bản nháp trong một sơ đồ mới và giữ nguyên bản gốc.
+          {t(
+            "The edits to “{title}” on this device differ from the server version. You can open the draft in a new diagram and keep the original unchanged.",
+            { title: recovery.title },
+          )}
         </p>
       </Modal>
     );
   if (status === "Saved" || status === "Saving") return null;
   const note = {
-    "Save conflict":
-      "Có thay đổi trùng nhau. Lưu bản sao để giữ cả hai phiên bản.",
-    "Storage full":
-      "Chưa lưu được trên máy và máy chủ. Hãy tải JSON trước khi rời trang.",
-    "Saved locally": "Chưa kết nối được máy chủ. Sẽ tự đồng bộ khi có kết nối.",
-    Rejected: "Máy chủ từ chối thay đổi. Bản nháp được giữ trên máy.",
+    "Save conflict": t(
+      "There are overlapping changes. Save a copy to keep both versions.",
+    ),
+    "Storage full": t(
+      "Could not save on this device or the server. Download the JSON before leaving.",
+    ),
+    "Saved locally": t(
+      "Cannot reach the server. It will sync automatically once connected.",
+    ),
+    Rejected: t(
+      "The server rejected the change. The draft is kept on this device.",
+    ),
   }[status];
   return (
     <div role="alert" className="sync-warning">
@@ -112,11 +126,11 @@ export default function SaveFeedback({
       {json}
       {status === "Save conflict" || status === "Rejected" ? (
         <Button size="small" loading={busy} onClick={() => void saveCopy()}>
-          Lưu bản sao
+          {t("Save copy")}
         </Button>
       ) : (
         <Button size="small" onClick={() => void retry()}>
-          Thử lại
+          {t("Retry")}
         </Button>
       )}
     </div>

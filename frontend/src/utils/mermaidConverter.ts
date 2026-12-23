@@ -1,5 +1,6 @@
 import { node, edge, fitNodeSize, type Page, type Shape } from "../model";
 import { layout } from "./autoLayout";
+import { t } from "../i18n";
 
 const wrap: Record<Shape, [string, string]> = {
   terminal: ["([", "])"],
@@ -84,23 +85,23 @@ export function fromMermaid(code: string, p: Page) {
     .map((l) => l.trim().replace(/;$/, ""))
     .filter((l) => l && !l.startsWith("%%"));
   const head = lines.shift()?.match(/^(?:flowchart|graph)\s+(TB|TD|LR)$/i);
-  if (!head) throw Error("Bắt đầu bằng flowchart TB hoặc flowchart LR.");
-  if (!lines.length) throw Error("Hãy khai báo ít nhất một khối.");
+  if (!head) throw Error(t("Start with flowchart TB or flowchart LR."));
+  if (!lines.length) throw Error(t("Declare at least one block."));
   const layer = p.layers.find((l) => l.visible && !l.locked);
-  if (!layer) throw Error("Cần một lớp hiển thị và chưa khóa.");
+  if (!layer) throw Error(t("A visible, unlocked layer is required."));
   const prior = new Map(p.nodes.map((n) => [ident(n.id), n]));
   const nodes = new Map<string, Page["nodes"][number]>();
   const edges: Page["edges"] = [];
 
   function parse(s: string) {
     const m = s.trim().match(/^([\w-]+)(.*)$/);
-    if (!m) throw Error("Khối không hợp lệ · " + s);
+    if (!m) throw Error(t("Invalid block · ") + s);
     const [, id, raw] = m;
     const old = nodes.get(id) ?? prior.get(id);
     const shape = [...canonicalImportOrder]
       .sort((a, b) => wrap[b][0].length - wrap[a][0].length)
       .find((k) => raw.startsWith(wrap[k][0]) && raw.endsWith(wrap[k][1]));
-    if (raw && !shape) throw Error("Chưa hỗ trợ cú pháp khối này ·" + s);
+    if (raw && !shape) throw Error(t("Unsupported block syntax ·") + s);
     let label = shape
       ? un(
           raw

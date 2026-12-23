@@ -12,8 +12,10 @@ import {
 } from "lucide-react";
 import { blank, uid, type Page } from "../../model";
 import { useFlowStore } from "../../store/useFlowStore";
+import { useI18n } from "../../i18n";
 
 export function PageTabs({ readOnly }: { readOnly: boolean }) {
+  const { t } = useI18n();
   const { modal, message } = App.useApp();
   const { doc, pageId, edit, switchPage } = useFlowStore();
   const [rename, setRename] = useState<{ id: string; name: string }>();
@@ -28,15 +30,16 @@ export function PageTabs({ readOnly }: { readOnly: boolean }) {
 
   function newPage() {
     let suffix = doc.pages.length + 1;
-    while (doc.pages.some((p) => p.name === "Trang " + suffix)) suffix++;
-    const created = blank("Trang " + suffix);
+    while (doc.pages.some((p) => p.name === t("Page {number}", { number: suffix })))
+      suffix++;
+    const created = blank(t("Page {number}", { number: suffix }));
     edit((d) => d.pages.push(created));
     switchPage(created.id);
   }
   function copyPage() {
     const copy = structuredClone(page);
     copy.id = uid();
-    copy.name = page.name.slice(0, 140) + " (bản sao)";
+    copy.name = page.name.slice(0, 140) + t(" (copy)");
     const ids = new Map(copy.nodes.map((n) => [n.id, uid()]));
     for (const n of copy.nodes) {
       n.id = ids.get(n.id)!;
@@ -63,12 +66,16 @@ export function PageTabs({ readOnly }: { readOnly: boolean }) {
         p.id !== pageId && p.nodes.some((n) => n.data.linkedPage === pageId),
     );
     modal.confirm({
-      title: "Xóa trang “" + page.name + "”?",
+      title: t("Delete page “{name}”?", { name: page.name }),
       content: linked
-        ? "Các khối liên kết đến trang này sẽ mất liên kết. Bạn có thể hoàn tác để khôi phục."
-        : "Tất cả khối và kết nối trên trang sẽ bị xóa. Bạn có thể hoàn tác để khôi phục.",
-      okText: "Xóa trang",
-      cancelText: "Hủy",
+        ? t(
+            "Blocks linked to this page will lose their link. You can undo to restore them.",
+          )
+        : t(
+            "All blocks and connections on this page will be deleted. You can undo to restore them.",
+          ),
+      okText: t("Delete page"),
+      cancelText: t("Cancel"),
       okButtonProps: { danger: true },
       autoFocusButton: "cancel",
       onOk: () => {
@@ -82,9 +89,9 @@ export function PageTabs({ readOnly }: { readOnly: boolean }) {
         });
         switchPage(doc.pages[active - 1]?.id ?? doc.pages[1].id);
         message.success(
-          "Đã xóa trang. Nhấn " +
-            (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl") +
-            " Z để hoàn tác.",
+          t("Page deleted. Press {mod} Z to undo.", {
+            mod: /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl",
+          }),
         );
       },
     });
@@ -106,7 +113,7 @@ export function PageTabs({ readOnly }: { readOnly: boolean }) {
         ref={list}
         className="page-scroll"
         role="tablist"
-        aria-label="Các trang"
+        aria-label={t("Pages")}
       >
         {doc.pages.map((p, i) => (
           <div
@@ -159,30 +166,30 @@ export function PageTabs({ readOnly }: { readOnly: boolean }) {
             items: [
               {
                 key: "rename",
-                label: "Đổi tên trang",
+                label: t("Rename page"),
                 icon: <Pencil size={15} />,
               },
               {
                 key: "copy",
-                label: "Nhân bản trang",
+                label: t("Duplicate page"),
                 icon: <CopyPlus size={15} />,
               },
               {
                 key: "left",
-                label: "Chuyển sang trái",
+                label: t("Move left"),
                 icon: <ArrowLeft size={15} />,
                 disabled: active === 0,
               },
               {
                 key: "right",
-                label: "Chuyển sang phải",
+                label: t("Move right"),
                 icon: <ArrowRight size={15} />,
                 disabled: active === doc.pages.length - 1,
               },
               { type: "divider" },
               {
                 key: "delete",
-                label: "Xóa trang",
+                label: t("Delete page"),
                 icon: <Trash2 size={15} />,
                 danger: true,
                 disabled: doc.pages.length === 1,
@@ -197,17 +204,17 @@ export function PageTabs({ readOnly }: { readOnly: boolean }) {
             },
           }}
         >
-          <button aria-label="Tùy chọn trang" className="page-menu">
+          <button aria-label={t("Page options")} className="page-menu">
             <ChevronDown size={14} />
           </button>
         </Dropdown>
       )}
       {!readOnly && (
-        <Tooltip title="Thêm trang">
+        <Tooltip title={t("Add page")}>
           <button
             type="button"
             className="add-page"
-            aria-label="Thêm trang"
+            aria-label={t("Add page")}
             onClick={newPage}
           >
             <Plus size={16} />
@@ -217,15 +224,15 @@ export function PageTabs({ readOnly }: { readOnly: boolean }) {
       {rename && (
         <Modal
           open
-          title="Đổi tên trang"
+          title={t("Rename page")}
           width={380}
           onOk={finishRename}
           onCancel={() => setRename(undefined)}
-          okText="Đổi tên"
+          okText={t("Rename")}
           okButtonProps={{ disabled: !rename.name.trim() }}
         >
           <Input
-            aria-label="Tên trang"
+            aria-label={t("Page name")}
             autoFocus
             maxLength={150}
             value={rename.name}

@@ -17,13 +17,15 @@ import {
   type Remote,
 } from "./diagramApi";
 
+import { t } from "../i18n";
+
 export const statusLabels = {
-  Saved: "Đã lưu",
-  Saving: "Đang lưu…",
-  "Saved locally": "Đã lưu trên máy",
-  "Save conflict": "Xung đột",
-  "Storage full": "Chưa lưu được",
-  Rejected: "Lỗi đồng bộ",
+  Saved: "Saved",
+  Saving: "Saving…",
+  "Saved locally": "Saved locally",
+  "Save conflict": "Conflict",
+  "Storage full": "Not saved",
+  Rejected: "Sync error",
 };
 export type SaveStatus = keyof typeof statusLabels;
 
@@ -164,8 +166,9 @@ export function useDocumentSave(doc: Doc) {
               setStatus("Save conflict");
               message.warning({
                 key: "conflict",
-                content:
-                  "Máy chủ có thay đổi trùng với bản sửa của bạn. Hãy lưu bản sao hoặc tải JSON.",
+                content: t(
+                  "The server has changes that overlap your edits. Save a copy or download the JSON.",
+                ),
               });
             } else if (!persisted) setStatus("Storage full");
             else if (

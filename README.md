@@ -2,6 +2,8 @@
 
 Flow Studio is a multi-page flowchart editor built with ASP.NET Core 10, SQLite, SignalR, React, TypeScript, Ant Design, and React Flow.
 
+Flow Studio is an English-first multi-page flowchart editor: the interface defaults to English and can be switched to Vietnamese from the language menu on the login, workspace, editor and admin screens. The choice is saved in the browser.
+
 [Ghi chú thiết kế, hướng dẫn sử dụng và kiểm thử bằng tiếng Việt](docs/ux-workspace.md)
 
 [Workspace](docs/screenshots/workspace.webp) · [Diagram editor](docs/screenshots/editor.webp) · [Mobile dark mode](docs/screenshots/mobile-dark.webp)

@@ -28,23 +28,24 @@ import {
   UserCheck,
   Workflow,
 } from "lucide-react";
+import { useI18n } from "./i18n";
 const statusNames: Record<string, string> = {
-  Active: "Đang hoạt động",
-  Blocked: "Đã chặn",
+  Active: "Active",
+  Blocked: "Blocked",
 };
 const activityNames: Record<string, string> = {
-  BLOCK_USER: "Chặn tài khoản",
-  UNBLOCK_USER: "Mở chặn tài khoản",
-  DELETE_USER: "Xóa tài khoản",
-  UNBLOCK_EMAIL: "Gỡ cấm email",
-  CHANGE_PASSWORD: "Đổi mật khẩu",
+  BLOCK_USER: "Block account",
+  UNBLOCK_USER: "Unblock account",
+  DELETE_USER: "Delete account",
+  UNBLOCK_EMAIL: "Remove email ban",
+  CHANGE_PASSWORD: "Change password",
 };
 const metrics = [
-  ["users", "Tài khoản", Users],
-  ["active", "Đang hoạt động", UserCheck],
-  ["blocked", "Đã chặn", ShieldBan],
-  ["projects", "Dự án", Folder],
-  ["diagrams", "Sơ đồ", Workflow],
+  ["users", "Accounts", Users],
+  ["active", "Active", UserCheck],
+  ["blocked", "Blocked", ShieldBan],
+  ["projects", "Projects", Folder],
+  ["diagrams", "Diagrams", Workflow],
 ] as const;
 type Row = User & {
   projectCount: number;
@@ -54,6 +55,7 @@ type Row = User & {
   authProvider: string;
 };
 export function Admin() {
+  const { t, locale } = useI18n();
   const { message, modal } = App.useApp();
   const [tab, setTab] = useState("users"),
     [q, setQ] = useState(""),
@@ -74,7 +76,8 @@ export function Admin() {
     [revision, refresh] = useState(0);
   const [form] = Form.useForm();
   useEffect(() => {
-    document.title = "Quản trị hệ thống · Flow Studio";
+    document.title = t("System administration") + " · Flow Studio";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -105,7 +108,7 @@ export function Admin() {
         }
       })
       .catch(() => {
-        if (!signal.aborted) setError("Không tải được dữ liệu quản trị.");
+        if (!signal.aborted) setError(t("Could not load administration data."));
       })
       .finally(() => {
         if (!signal.aborted) setLoading(false);
@@ -118,12 +121,14 @@ export function Admin() {
     try {
       await fn();
       refresh((n) => n + 1);
-      message.success("Đã cập nhật");
+      message.success(t("Updated"));
     } catch {
       message.error(
         tab === "password"
-          ? "Không đổi được mật khẩu. Hãy kiểm tra mật khẩu hiện tại."
-          : "Thao tác thất bại. Vui lòng kiểm tra lại.",
+          ? t(
+              "Could not change the password. Check the current password.",
+            )
+          : t("Action failed. Please check and try again."),
       );
     } finally {
       setBusy(false);
@@ -140,7 +145,7 @@ export function Admin() {
     tab === "users"
       ? [
           {
-            title: "Người dùng",
+            title: t("User"),
             render: (_: unknown, r: Row) => (
               <Space>
                 <Avatar src={r.avatarUrl}>{r.displayName[0]}</Avatar>
@@ -152,37 +157,40 @@ export function Admin() {
               </Space>
             ),
           },
-          { title: "Phương thức", dataIndex: "authProvider" },
+          { title: t("Provider"), dataIndex: "authProvider" },
           {
-            title: "Vai trò",
+            title: t("Role"),
             dataIndex: "role",
             render: (v: string) => (
-              <Tag>{v === "Admin" ? "Quản trị viên" : "Thành viên"}</Tag>
+              <Tag>{v === "Admin" ? t("Administrator") : t("Member")}</Tag>
             ),
           },
           {
-            title: "Trạng thái",
+            title: t("Status"),
             render: (_: unknown, r: Row) => (
               <Tooltip title={r.blockedReason}>
                 <Badge
                   status={r.status === "Active" ? "success" : "error"}
-                  text={statusNames[r.status] ?? r.status}
+                  text={t(statusNames[r.status] ?? r.status)}
                 />
               </Tooltip>
             ),
           },
           {
-            title: "Dữ liệu",
+            title: t("Data"),
             render: (_: unknown, r: Row) =>
-              r.projectCount + " dự án · " + r.diagramCount + " sơ đồ",
+              t("{projects} projects · {diagrams} diagrams", {
+                projects: r.projectCount,
+                diagrams: r.diagramCount,
+              }),
           },
           {
-            title: "Đăng nhập gần nhất",
+            title: t("Last sign-in"),
             dataIndex: "lastLoginAt",
-            render: when,
+            render: (value?: string) => when(value, locale),
           },
           {
-            title: "Thao tác",
+            title: t("Actions"),
             render: (_: unknown, r: Row) =>
               r.id !== user.id && (
                 <Space>
@@ -194,13 +202,15 @@ export function Admin() {
                         )
                       }
                     >
-                      Mở chặn
+                      {t("Unblock")}
                     </Button>
                   ) : (
-                    <Button onClick={() => choose(r, "block")}>Chặn</Button>
+                    <Button onClick={() => choose(r, "block")}>
+                      {t("Block")}
+                    </Button>
                   )}
                   <Button danger onClick={() => choose(r, "delete")}>
-                    Xóa
+                    {t("Delete")}
                   </Button>
                 </Space>
               ),
@@ -209,51 +219,59 @@ export function Admin() {
       : tab === "blocked-emails"
         ? [
             { title: "Email", dataIndex: "email" },
-            { title: "Lý do", dataIndex: "reason" },
-            { title: "Ngày chặn", dataIndex: "createdAt", render: when },
+            { title: t("Reason"), dataIndex: "reason" },
             {
-              title: "Thao tác",
+              title: t("Blocked on"),
+              dataIndex: "createdAt",
+              render: (value?: string) => when(value, locale),
+            },
+            {
+              title: t("Actions"),
               render: (_: unknown, r: { id: string; email?: string }) => (
                 <Button
                   onClick={() =>
                     modal.confirm({
-                      title: "Gỡ cấm " + r.email + "?",
+                      title: t("Unban {email}?", { email: r.email ?? "" }),
                       onOk: () =>
                         run(() => http.delete("/admin/blocked-emails/" + r.id)),
                     })
                   }
                 >
-                  Gỡ cấm
+                  {t("Unban")}
                 </Button>
               ),
             },
           ]
         : [
-            { title: "Thời gian", dataIndex: "createdAt", render: when },
-            { title: "Quản trị viên", dataIndex: "adminName" },
             {
-              title: "Hành động",
+              title: t("Time"),
+              dataIndex: "createdAt",
+              render: (value?: string) => when(value, locale),
+            },
+            { title: t("Administrator"), dataIndex: "adminName" },
+            {
+              title: t("Action"),
               dataIndex: "action",
-              render: (v: string) => activityNames[v] ?? v,
+              render: (v: string) => (activityNames[v] ? t(activityNames[v]) : v),
             },
             {
-              title: "Tài khoản",
+              title: t("Account"),
               render: (_: unknown, r: any) => r.targetEmail || r.targetUserId,
             },
-            { title: "Lý do", dataIndex: "reason" },
+            { title: t("Reason"), dataIndex: "reason" },
           ];
   return (
     <main className="workspace-screen">
       <Bar />
       <section className="admin-content">
         <a className="admin-back" href="/projects">
-          <ArrowLeft size={14} /> Về dự án
+          <ArrowLeft size={14} /> {t("Back to projects")}
         </a>
-        <h1>Quản trị hệ thống</h1>
+        <h1>{t("System administration")}</h1>
         <div className="stats-grid">
           {metrics.map(([k, title, Icon]) => (
             <Card key={k} className={"metric metric-" + k}>
-              <Statistic title={title} value={stats[k] ?? "—"} />
+              <Statistic title={t(title)} value={stats[k] ?? "—"} />
               <span>
                 <Icon size={19} />
               </span>
@@ -265,7 +283,9 @@ export function Admin() {
             message={error}
             type="error"
             action={
-              <Button onClick={() => refresh((n) => n + 1)}>Thử lại</Button>
+              <Button onClick={() => refresh((n) => n + 1)}>
+                {t("Retry")}
+              </Button>
             }
           />
         )}
@@ -281,11 +301,11 @@ export function Admin() {
             form.resetFields();
           }}
           items={[
-            ["users", "Tài khoản"],
-            ["blocked-emails", "Email bị cấm"],
-            ["audit-logs", "Nhật ký quản trị"],
-            ["password", "Đổi mật khẩu"],
-          ].map(([key, label]) => ({ key, label }))}
+            ["users", "Accounts"],
+            ["blocked-emails", "Blocked emails"],
+            ["audit-logs", "Admin audit log"],
+            ["password", "Change password"],
+          ].map(([key, label]) => ({ key, label: t(label) }))}
         />
         {tab === "password" ? (
           <Form
@@ -304,18 +324,18 @@ export function Admin() {
             }
           >
             {[
-              ["currentPassword", "Mật khẩu hiện tại"],
-              ["newPassword", "Mật khẩu mới"],
+              ["currentPassword", "Current password"],
+              ["newPassword", "New password"],
             ].map(([n, label]) => (
               <Form.Item
                 key={n}
                 name={n}
-                label={label}
+                label={t(label)}
                 rules={[
                   {
                     required: true,
                     whitespace: true,
-                    message: "Vui lòng nhập mật khẩu.",
+                    message: t("Please enter a password."),
                   },
                 ]}
               >
@@ -328,16 +348,19 @@ export function Admin() {
             ))}
             <Form.Item
               name="confirmPassword"
-              label="Nhập lại mật khẩu mới"
+              label={t("Re-enter new password")}
               dependencies={["newPassword"]}
               rules={[
-                { required: true, message: "Vui lòng nhập lại mật khẩu." },
+                {
+                  required: true,
+                  message: t("Please re-enter the password."),
+                },
                 ({ getFieldValue }) => ({
                   validator: (_, v) =>
                     !v || getFieldValue("newPassword") === v
                       ? Promise.resolve()
                       : Promise.reject(
-                          new Error("Mật khẩu nhập lại không khớp."),
+                          new Error(t("The passwords do not match.")),
                         ),
                 }),
               ]}
@@ -345,10 +368,12 @@ export function Admin() {
               <Input.Password autoComplete="new-password" />
             </Form.Item>
             <p>
-              Đổi mật khẩu sẽ đăng xuất tài khoản này trên các thiết bị khác.
+              {t(
+                "Changing the password signs this account out on other devices.",
+              )}
             </p>
             <Button type="primary" htmlType="submit" loading={busy}>
-              Đổi mật khẩu
+              {t("Change password")}
             </Button>
           </Form>
         ) : (
@@ -356,19 +381,19 @@ export function Admin() {
             {tab === "users" && (
               <div className="admin-filters">
                 <Input.Search
-                  aria-label="Tìm tên hoặc email"
+                  aria-label={t("Search name or email")}
                   allowClear
                   value={search}
-                  placeholder="Tìm tên hoặc email"
+                  placeholder={t("Search name or email")}
                   onChange={(e) => setSearch(e.target.value)}
                 />
                 <Select
-                  aria-label="Trạng thái tài khoản"
+                  aria-label={t("Account status")}
                   value={status}
                   allowClear
-                  placeholder="Trạng thái"
+                  placeholder={t("Status")}
                   options={Object.entries(statusNames).map(
-                    ([value, label]) => ({ value, label }),
+                    ([value, label]) => ({ value, label: t(label) }),
                   )}
                   onChange={(v) => {
                     setStatus(v);
@@ -381,9 +406,7 @@ export function Admin() {
               rowKey="id"
               loading={loading}
               locale={{
-                emptyText: error
-                  ? "Chưa tải được dữ liệu"
-                  : "Chưa có bản ghi phù hợp",
+                emptyText: error ? t("Could not load data") : t("No matching records"),
               }}
               columns={columns}
               dataSource={rows}
@@ -405,15 +428,20 @@ export function Admin() {
         <Modal
           open={!!target}
           confirmLoading={busy}
-          okText={action === "delete" ? "Xóa vĩnh viễn" : "Chặn tài khoản"}
-          cancelText="Hủy"
+          okText={
+            action === "delete"
+              ? t("Delete permanently")
+              : t("Block account")
+          }
+          cancelText={t("Cancel")}
           maskClosable={!busy}
           closable={!busy}
           keyboard={!busy}
           cancelButtonProps={{ disabled: busy }}
           title={
-            (action === "delete" ? "Xóa vĩnh viễn " : "Chặn ") +
-            target?.displayName
+            (action === "delete"
+              ? t("Delete permanently ")
+              : t("Block ") + (target?.displayName ?? ""))
           }
           okButtonProps={{
             danger: true,
@@ -435,33 +463,33 @@ export function Admin() {
               <Alert
                 type="warning"
                 showIcon
-                message={
-                  "Thao tác này sẽ xóa " +
-                  target?.projectCount +
-                  " dự án và " +
-                  target?.diagramCount +
-                  " sơ đồ. Dữ liệu sẽ không thể khôi phục."
-                }
+                message={t(
+                  "This action will delete {projects} projects and {diagrams} diagrams. The data cannot be recovered.",
+                  {
+                    projects: target?.projectCount ?? 0,
+                    diagrams: target?.diagramCount ?? 0,
+                  },
+                )}
               />
               <Checkbox
                 checked={confirm}
                 onChange={(e) => setConfirm(e.target.checked)}
               >
-                Tôi xác nhận xóa tài khoản và toàn bộ dự án
+                {t("I confirm deleting the account and all projects")}
               </Checkbox>
               {target?.email && (
                 <Checkbox
                   checked={ban}
                   onChange={(e) => setBan(e.target.checked)}
                 >
-                  Chặn vĩnh viễn email này
+                  {t("Ban this email permanently")}
                 </Checkbox>
               )}
             </Space>
           ) : (
             <Input.TextArea
-              aria-label="Lý do chặn"
-              placeholder="Lý do chặn"
+              aria-label={t("Block reason")}
+              placeholder={t("Block reason")}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}

@@ -6,6 +6,7 @@ import { parsePages, fitNodeSize, type Page } from "../../model";
 import { useFlowStore } from "../../store/useFlowStore";
 import { PreviewCanvas } from "../DiagramPreview";
 import { when } from "../../Workspace";
+import { useI18n } from "../../i18n";
 import "../templates.css";
 
 type Version = {
@@ -22,6 +23,7 @@ export function VersionHistory({
   close: () => void;
   save: () => Promise<boolean>;
 }) {
+  const { t, locale } = useI18n();
   const id = useFlowStore((s) => s.doc.id);
   const { message } = App.useApp();
   const [versions, setVersions] = useState<Version[]>([]);
@@ -66,7 +68,9 @@ export function VersionHistory({
       selectPage(0);
       setPreview({ ...item, pages });
     } catch {
-      message.error("Không thể mở phiên bản này. Hãy tải lại lịch sử.");
+      message.error(
+        t("Could not open this version. Try reloading the history."),
+      );
     } finally {
       setBusy("");
     }
@@ -77,13 +81,15 @@ export function VersionHistory({
     setBusy(restore ? "restore" : "create");
     try {
       if (!(await save())) {
-        message.warning("Hãy đồng bộ sơ đồ trước khi lưu phiên bản.");
+        message.warning(t("Sync the diagram before saving a version."));
         return;
       }
       const current = useFlowStore.getState().doc;
       if (current.id !== id) return;
       const commitMessage = restore
-        ? "Trước khi khôi phục v" + preview!.versionNumber
+        ? t("Before restoring v{version}", {
+            version: preview!.versionNumber,
+          })
         : note.trim();
       await api.post(path, {
         commitMessage,
@@ -94,7 +100,7 @@ export function VersionHistory({
         const state = useFlowStore.getState();
         if (state.doc !== current) {
           message.warning(
-            "Sơ đồ vừa thay đổi. Hãy kiểm tra lại trước khi khôi phục.",
+            t("The diagram just changed. Review it before restoring."),
           );
           return;
         }
@@ -106,17 +112,19 @@ export function VersionHistory({
         setPreview(undefined);
         close();
         message.success(
-          "Đã khôi phục v" + preview.versionNumber + ". Bạn có thể hoàn tác.",
+          t("Restored v{version}. You can undo this action.", {
+            version: preview.versionNumber,
+          }),
         );
       } else {
         setNote("");
-        message.success("Đã lưu phiên bản");
+        message.success(t("Version saved"));
       }
     } catch (error) {
       message.error(
         conflict(error)
-          ? "Sơ đồ vừa thay đổi trên máy chủ. Hãy tải lại trước khi tiếp tục."
-          : "Không lưu được phiên bản. Sơ đồ được giữ nguyên.",
+          ? t("The diagram changed on the server. Reload before continuing.")
+          : t("Could not save the version. The diagram was left unchanged."),
       );
     } finally {
       setBusy("");
@@ -126,7 +134,7 @@ export function VersionHistory({
   return (
     <Drawer
       open
-      title="Lịch sử phiên bản"
+      title={t("Version history")}
       width={398}
       onClose={close}
       closable={!busy}
@@ -134,7 +142,7 @@ export function VersionHistory({
       maskClosable={!busy}
     >
       <label className="drawer-field-label" htmlFor="version-note">
-        Ghi chú phiên bản
+        {t("Version note")}
       </label>
       <form
         className="panel-actions"
@@ -146,7 +154,7 @@ export function VersionHistory({
         <Input
           id="version-note"
           maxLength={300}
-          placeholder="Mô tả thay đổi"
+          placeholder={t("Describe the change")}
           value={note}
           disabled={!!busy}
           onChange={(e) => setNote(e.target.value)}
@@ -158,17 +166,17 @@ export function VersionHistory({
           loading={busy === "create"}
           disabled={!note.trim() || !!busy || loading}
         >
-          Lưu
+          {t("Save")}
         </Button>
       </form>
       {failed ? (
         <Alert
           type="warning"
           showIcon
-          message="Chưa tải được lịch sử"
+          message={t("Could not load history")}
           action={
             <Button size="small" onClick={() => retry((n) => n + 1)}>
-              Thử lại
+              {t("Retry")}
             </Button>
           }
         />
@@ -180,7 +188,7 @@ export function VersionHistory({
             <div>
               <strong>{item.commitMessage}</strong>
               <small>
-                v{item.versionNumber} · {when(item.createdAt)}
+                v{item.versionNumber} · {when(item.createdAt, locale)}
               </small>
             </div>
             <Button
@@ -190,14 +198,16 @@ export function VersionHistory({
               disabled={!!busy}
               onClick={() => void view(item)}
             >
-              Xem
+              {t("View")}
             </Button>
           </div>
         ))
       ) : (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="Chưa có phiên bản. Lưu một mốc để có thể quay lại sau."
+          description={t(
+            "No versions yet. Save a checkpoint so you can return later.",
+          )}
         />
       )}
       {preview && (
@@ -205,18 +215,18 @@ export function VersionHistory({
           open
           className="template-modal version-modal"
           width={780}
-          title={"Phiên bản " + preview.versionNumber}
-          okText={"Khôi phục v" + preview.versionNumber}
+          title={t("Version {version}", { version: preview.versionNumber })}
+          okText={t("Restore v{version}", { version: preview.versionNumber })}
           onOk={() => void snapshot(true)}
           confirmLoading={!!busy}
-          cancelText="Đóng"
+          cancelText={t("Close")}
           cancelButtonProps={{ disabled: !!busy }}
           onCancel={() => {
             if (!busy) setPreview(undefined);
           }}
         >
           <p>
-            {preview.commitMessage} · {when(preview.createdAt)}
+            {preview.commitMessage} · {when(preview.createdAt, locale)}
           </p>
           <PreviewCanvas key={pageIndex} page={preview.pages[pageIndex]} />
           <div className="template-tabs">
@@ -234,7 +244,9 @@ export function VersionHistory({
           <Alert
             type="info"
             showIcon
-            message="Flow Studio sẽ lưu phiên bản hiện tại trước khi thay thế tất cả các trang."
+            message={t(
+              "Flow Studio will save the current version before replacing all pages.",
+            )}
           />
         </Modal>
       )}

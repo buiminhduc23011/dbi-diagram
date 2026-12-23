@@ -1,4 +1,5 @@
 import { colors, EDGE_SEMANTICS, type EdgeMeta, type Page } from "../model";
+import { t } from "../i18n";
 
 const namespace = "http://www.w3.org/2000/svg";
 type Box = { x: number; y: number; width: number; height: number };
@@ -147,12 +148,12 @@ function drawBadge(parent: SVGElement, label: HTMLElement, box: Box) {
 
 export function renderDrawing(page: Page, transparent: boolean): Drawing {
   const viewport = document.querySelector<HTMLElement>(".react-flow__viewport");
-  if (!viewport) throw Error("Hãy mở trang sơ đồ trước khi xuất ảnh.");
+  if (!viewport) throw Error(t("Open a diagram page before exporting an image."));
   const layers = new Set(page.layers.filter((l) => l.visible).map((l) => l.id));
   const nodes = new Map(
     page.nodes.filter((n) => layers.has(n.data.layer)).map((n) => [n.id, n]),
   );
-  if (!nodes.size) throw Error("Trang chưa có khối hiển thị để xuất ảnh.");
+  if (!nodes.size) throw Error(t("This page has no visible blocks to export."));
   const start = viewport.getBoundingClientRect();
   const zoom =
     new DOMMatrixReadOnly(getComputedStyle(viewport).transform).a || 1;
@@ -298,7 +299,7 @@ export function renderDrawing(page: Page, transparent: boolean): Drawing {
     }
   }
   if (seen.size !== nodes.size)
-    throw Error("Sơ đồ đang hiển thị. Vui lòng thử lại sau giây lát.");
+    throw Error(t("The diagram is still rendering. Please try again shortly."));
 
   const edges = new Map(
     page.edges
@@ -371,13 +372,13 @@ export function renderDrawing(page: Page, transparent: boolean): Drawing {
     }
   }
   if (wireCount !== edges.size)
-    throw Error("Một số đường nối chưa hiển thị. Kiểm tra sơ đồ rồi thử lại.");
+    throw Error(t("Some connections are not visible. Check the diagram and try again."));
   const x = Math.floor(left) - 32,
     y = Math.floor(top) - 32;
   const width = Math.ceil(right) - x + 32,
     height = Math.ceil(bottom) - y + 32;
   if (!Number.isFinite(width + height) || width < 1 || height < 1)
-    throw Error("Kích thước sơ đồ không hợp lệ.");
+    throw Error(t("Invalid diagram dimensions."));
   svg.setAttribute("viewBox", [x, y, width, height].join(" "));
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
@@ -400,7 +401,7 @@ export async function renderPng(drawing: Drawing): Promise<Blob> {
     Math.sqrt(16_000_000 / (width * height)),
   );
   if (ratio < 0.2)
-    throw Error("Trang quá lớn để xuất PNG. Hãy xuất SVG để giữ độ nét.");
+    throw Error(t("The page is too large for PNG export. Export SVG to keep it sharp."));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * ratio));
   canvas.height = Math.max(1, Math.round(height * ratio));
@@ -410,15 +411,15 @@ export async function renderPng(drawing: Drawing): Promise<Blob> {
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve();
       image.onerror = () =>
-        reject(Error("Không đọc được hình vẽ. Hãy thử xuất SVG."));
+        reject(Error(t("Could not read the drawing. Try exporting SVG.")));
       image.src = url;
     });
     const context = canvas.getContext("2d");
-    if (!context) throw Error("Thiết bị không hỗ trợ xuất PNG. Hãy thử SVG.");
+    if (!context) throw Error(t("This device does not support PNG export. Try SVG."));
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(Error("Không tạo được ảnh PNG."))),
+        (b) => (b ? resolve(b) : reject(Error(t("Could not create the PNG image.")))),
         "image/png",
       ),
     );

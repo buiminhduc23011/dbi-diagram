@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { http } from "./api/session";
 import { useTheme } from "./theme/useTheme";
+import { useI18n } from "./i18n";
+import { LanguageSwitch } from "./components/LanguageSwitch";
 import "./login.css";
 
 function GoogleIcon() {
@@ -44,6 +46,7 @@ function GoogleIcon() {
 }
 
 export function Login() {
+  const { t } = useI18n();
   const params = new URLSearchParams(location.search);
   const path = params.get("returnUrl") || "/projects";
   const destination =
@@ -54,11 +57,11 @@ export function Login() {
       ? path
       : "/projects";
   const errors: Record<string, string> = {
-    email_blocked: "Email này đã bị chặn đăng ký.",
-    account_blocked: "Tài khoản của bạn đã bị quản trị viên tạm khóa.",
-    google_failed: "Google chưa xác nhận đăng nhập.",
-    google_unconfigured: "Máy chủ chưa cấu hình đăng nhập Google.",
-    session_expired: "Phiên đăng nhập đã kết thúc.",
+    email_blocked: "This email is blocked from signing up.",
+    account_blocked: "Your account has been temporarily blocked by an administrator.",
+    google_failed: "Google did not confirm the sign-in.",
+    google_unconfigured: "The server has not configured Google sign-in.",
+    session_expired: "Your session has expired.",
   };
   const code = params.get("error") ?? "";
   const [error, setError] = useState(
@@ -69,11 +72,12 @@ export function Login() {
   const [google, setGoogle] = useState(true);
   const [pending, setPending] = useState(false);
   useEffect(() => {
-    document.title = "Đăng nhập · Flow Studio";
+    document.title = t("Sign in") + " · Flow Studio";
     void http
       .get("/auth/providers")
       .then((r) => setGoogle(r.data.google))
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -84,18 +88,21 @@ export function Login() {
             <img src="/icon.png" alt="DBI" />
             Flow Studio
           </div>
-          <Button
-            type="text"
-            aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
-            onClick={toggle}
-            icon={dark ? <Sun size={19} /> : <Moon size={19} />}
-          />
+          <div className="login-header-actions">
+            <LanguageSwitch compact />
+            <Button
+              type="text"
+              aria-label={dark ? t("Light theme") : t("Dark theme")}
+              onClick={toggle}
+              icon={dark ? <Sun size={19} /> : <Moon size={19} />}
+            />
+          </div>
         </header>
         <div className="login-form">
-          <h1 id="welcome">Đăng nhập</h1>
-          <p>Mở không gian làm việc của bạn trong Flow Studio.</p>
+          <h1 id="welcome">{t("Sign in")}</h1>
+          <p>{t("Open your workspace in Flow Studio.")}</p>
           {error && (
-            <Alert role="alert" showIcon type="error" message={error} />
+            <Alert role="alert" showIcon type="error" message={t(error)} />
           )}
           {google && (
             <>
@@ -109,9 +116,11 @@ export function Login() {
                   encodeURIComponent(destination)
                 }
               >
-                Tiếp tục với Google
+                {t("Continue with Google")}
               </Button>
-              <Divider plain>hoặc dùng tài khoản quản trị</Divider>
+              <Divider plain>
+                {t("or use an administrator account")}
+              </Divider>
             </>
           )}
           <Form
@@ -128,22 +137,22 @@ export function Login() {
                 setPending(false);
                 setError(
                   e.response?.status === 429
-                    ? "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút."
+                    ? "You have tried signing in too many times. Please try again in 15 minutes."
                     : e.response?.status === 401
-                      ? "Tên đăng nhập hoặc mật khẩu chưa đúng."
-                      : "Không kết nối được máy chủ. Hãy kiểm tra mạng và thử lại.",
+                      ? "Incorrect username or password."
+                      : "Could not connect to the server. Check your network and try again.",
                 );
               }
             }}
           >
             <Form.Item
               name="username"
-              label="Tên đăng nhập"
+              label={t("Username")}
               rules={[
                 {
                   required: true,
                   whitespace: true,
-                  message: "Nhập tên đăng nhập.",
+                  message: t("Enter your username."),
                 },
               ]}
             >
@@ -151,19 +160,21 @@ export function Login() {
                 prefix={<UserRound size={17} />}
                 size="large"
                 autoComplete="username"
-                placeholder="Nhập tên đăng nhập"
+                placeholder={t("Enter username")}
               />
             </Form.Item>
             <Form.Item
               name="password"
-              label="Mật khẩu"
-              rules={[{ required: true, message: "Nhập mật khẩu." }]}
+              label={t("Password")}
+              rules={[
+                { required: true, message: t("Enter your password.") },
+              ]}
             >
               <Input.Password
                 size="large"
                 prefix={<KeyRound size={17} />}
                 autoComplete="current-password"
-                placeholder="Nhập mật khẩu"
+                placeholder={t("Enter password")}
               />
             </Form.Item>
             <Button
@@ -173,7 +184,7 @@ export function Login() {
               block
               loading={pending}
             >
-              Đăng nhập <ArrowRight size={17} />
+              {t("Sign in")} <ArrowRight size={17} />
             </Button>
           </Form>
         </div>
@@ -187,13 +198,14 @@ export function Login() {
 }
 
 function Demo() {
+  const { t } = useI18n();
   const [api, setApi] = useState(false);
   const Start = api ? Webhook : ScanLine;
   const Step = api ? Globe : Cpu;
   const Success = api ? Database : PackageCheck;
   const Fail = api ? RotateCcw : X;
   return (
-    <section className="login-demo" aria-label="Ví dụ sơ đồ">
+    <section className="login-demo" aria-label={t("Diagram example")}>
       <div className="demo-inner">
         <div className="demo-switch">
           <button
@@ -202,11 +214,11 @@ function Demo() {
             onClick={() => setApi(false)}
           >
             <Cpu size={16} />
-            Tự động hóa
+            {t("Automation")}
           </button>
           <button type="button" aria-pressed={api} onClick={() => setApi(true)}>
             <Globe size={16} />
-            Tích hợp API
+            {t("API integration")}
           </button>
         </div>
         <div className="demo-diagram" key={String(api)}>
@@ -265,47 +277,53 @@ function Demo() {
           </svg>
           <div className="demo-block demo-start">
             <Start />
-            {api ? "Nhận webhook" : "Quét mã sản phẩm"}
+            {api ? t("Receive webhook") : t("Scan product barcode")}
           </div>
           <div className="demo-block demo-task">
             <i>
               <Step />
             </i>
             <div>
-              {api ? "Đồng bộ đơn hàng" : "Kiểm tra sản phẩm"}
-              <small>{api ? "POST /orders" : "PLC • Trạm 01"}</small>
+              {api ? t("Sync order") : t("Inspect product")}
+              <small>{api ? "POST /orders" : t("PLC • Station 01")}</small>
             </div>
           </div>
-          <strong>{api ? "HTTP 200?" : "Đạt chuẩn?"}</strong>
+          <strong>{api ? "HTTP 200?" : t("Passed?")}</strong>
           <div className="demo-branch good">
             <Check />
-            {api ? "200 OK" : "Đạt"}
+            {api ? "200 OK" : t("Pass")}
           </div>
           <div className="demo-branch bad">
             <X />
-            {api ? "Lỗi" : "Không đạt"}
+            {api ? t("Error") : t("Fail")}
           </div>
           <div className="demo-block demo-pass">
             <i>
               <Success />
             </i>
-            {api ? "Lưu kết quả" : "Đóng gói"}
+            {api ? t("Save result") : t("Pack product")}
           </div>
           <div className="demo-block demo-fail">
             <i>
               <Fail />
             </i>
-            {api ? "Thử lại" : "Loại sản phẩm"}
+            {api ? t("Retry") : t("Reject product")}
           </div>
         </div>
         <div className="demo-caption" aria-live="polite">
           <h2>
-            {api ? "Đồng bộ đơn hàng qua API" : "Kiểm soát chất lượng với PLC"}
+            {api
+              ? t("Sync orders through an API")
+              : t("Quality control with PLC")}
           </h2>
           <p>
             {api
-              ? "Theo dõi yêu cầu từ webhook đến cơ sở dữ liệu và mô phỏng cách xử lý khi dịch vụ gặp lỗi."
-              : "Vẽ luồng vận hành, kiểm tra từng nhánh và mô phỏng trước khi đưa vào dây chuyền."}
+              ? t(
+                  "Follow requests from webhook to database and simulate how failures are handled.",
+                )
+              : t(
+                  "Draw the operational flow, check each branch and simulate before going live on the line.",
+                )}
           </p>
         </div>
       </div>

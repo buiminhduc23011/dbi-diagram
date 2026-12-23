@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Page, Shape } from "../model";
 import { colors } from "../model";
 import { Maximize, Minus, Plus, Workflow } from "lucide-react";
+import { useI18n } from "../i18n";
 import { shapePaths } from "./nodes/shapeSvgs";
 
 type Block = {
@@ -18,6 +19,7 @@ export type Preview = {
 };
 
 export function PreviewCanvas({ page }: { page: Page }) {
+  const { t } = useI18n();
   const data = useMemo(() => pagePreview(page), [page]);
   const [zoom, setZoom] = useState(1);
   const viewport = useRef<HTMLDivElement>(null);
@@ -41,9 +43,10 @@ export function PreviewCanvas({ page }: { page: Page }) {
         className={"preview-scroll" + (zoom > 1 ? " zoomed" : "")}
         ref={viewport}
         role="region"
-        aria-label={
-          "Xem trước " + page.name + ", " + data.nodes.length + " khối"
-        }
+        aria-label={t("Preview {page}, {count} blocks", {
+          page: page.name,
+          count: data.nodes.length,
+        })}
         tabIndex={zoom > 1 ? 0 : -1}
         onPointerDown={(e) => {
           if (zoom === 1 || e.pointerType === "touch" || e.button !== 0) return;
@@ -70,19 +73,19 @@ export function PreviewCanvas({ page }: { page: Page }) {
             <DiagramPreview detailed data={data} />
           </div>
         ) : (
-          <span>Trang chưa có khối hiển thị</span>
+          <span>{t("This page has no visible blocks")}</span>
         )}
       </div>
       {!!data.nodes.length && (
         <div
           role="group"
           className="preview-tools"
-          aria-label="Thu phóng bản xem trước"
+          aria-label={t("Zoom preview")}
         >
           <button
             type="button"
             disabled={zoom === 1}
-            aria-label="Thu nhỏ bản xem trước"
+            aria-label={t("Zoom out preview")}
             onClick={() => scale(zoom - 1)}
           >
             <Minus size={15} />
@@ -90,7 +93,7 @@ export function PreviewCanvas({ page }: { page: Page }) {
           <button
             type="button"
             disabled={zoom === 4}
-            aria-label="Phóng to bản xem trước"
+            aria-label={t("Zoom in preview")}
             onClick={() => scale(zoom + 1)}
           >
             <Plus size={15} />
@@ -98,7 +101,7 @@ export function PreviewCanvas({ page }: { page: Page }) {
           <button
             type="button"
             disabled={zoom === 1}
-            aria-label="Vừa khung xem trước"
+            aria-label={t("Fit preview to frame")}
             onClick={() => scale(1)}
           >
             <Maximize size={14} />

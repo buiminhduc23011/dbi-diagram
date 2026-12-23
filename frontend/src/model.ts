@@ -1,4 +1,5 @@
 import { MarkerType, type Node, type Edge, type Viewport } from "@xyflow/react";
+import { t } from "./i18n";
 
 export const shapes = [
   "terminal",
@@ -19,19 +20,19 @@ export const shapes = [
 export type Shape = (typeof shapes)[number];
 
 export const names: Record<Shape, string> = {
-  terminal: "Đầu / Cuối",
-  process: "Xử lý",
-  decision: "Điều kiện",
-  delay: "Chờ",
-  machine: "Máy / PLC",
-  io: "Tín hiệu I/O",
-  api: "Gọi API",
-  event: "Sự kiện",
-  queue: "Hàng đợi",
-  database: "Cơ sở dữ liệu",
-  external: "Đối tác",
-  module: "Luồng con",
-  group: "Vùng",
+  terminal: "Start / End",
+  process: "Process",
+  decision: "Condition",
+  delay: "Delay",
+  machine: "Machine / PLC",
+  io: "I/O Signal",
+  api: "API Call",
+  event: "Event",
+  queue: "Queue",
+  database: "Database",
+  external: "Partner",
+  module: "Subflow",
+  group: "Zone",
 };
 
 export type ShapeCategory = "logic" | "machine" | "api" | "architecture";
@@ -53,10 +54,10 @@ export const shapeCategory: Record<Shape, ShapeCategory> = {
 };
 
 export const categoryLabels: Record<ShapeCategory, string> = {
-  logic: "Luồng và logic",
-  machine: "Máy và thiết bị",
-  api: "API và tích hợp",
-  architecture: "Dữ liệu và vùng",
+  logic: "Flow and logic",
+  machine: "Machines and devices",
+  api: "APIs and integrations",
+  architecture: "Data and zones",
 };
 
 export const shapeKeywords: Record<Shape, string> = {
@@ -80,19 +81,19 @@ export const shapeKeywords: Record<Shape, string> = {
 };
 
 export const defaultLabels: Record<Shape, string> = {
-  terminal: "Bắt đầu",
-  process: "Bước xử lý",
-  decision: "Điều kiện?",
-  delay: "Chờ 5 giây",
-  machine: "Điều khiển PLC",
-  io: "Đọc / ghi I/O",
-  api: "Gửi yêu cầu API",
-  event: "Sự kiện",
-  queue: "Hàng đợi",
-  database: "Cơ sở dữ liệu",
-  external: "Đối tác",
-  module: "Luồng con",
-  group: "Vùng",
+  terminal: "Start",
+  process: "Process step",
+  decision: "Condition?",
+  delay: "Wait 5 seconds",
+  machine: "Control PLC",
+  io: "Read / write I/O",
+  api: "Send API request",
+  event: "Event",
+  queue: "Queue",
+  database: "Database",
+  external: "Partner",
+  module: "Subflow",
+  group: "Zone",
 };
 
 export const colors: Record<Shape, [string, string]> = {
@@ -150,16 +151,16 @@ export const EDGE_SEMANTICS: Record<
   EdgeSemantic,
   { label: string; color: string; dashed?: boolean; animated?: boolean }
 > = {
-  default: { label: "Tiêu chuẩn", color: "#778398" },
-  success: { label: "Thành công", color: "#16a34a" },
-  error: { label: "Lỗi", color: "#dc2626", dashed: true },
+  default: { label: "Standard", color: "#778398" },
+  success: { label: "Success", color: "#16a34a" },
+  error: { label: "Error", color: "#dc2626", dashed: true },
   async: {
-    label: "Bất đồng bộ",
+    label: "Asynchronous",
     color: "#2563eb",
     dashed: true,
     animated: true,
   },
-  signal: { label: "Tín hiệu thiết bị", color: "#0891b2" },
+  signal: { label: "Device signal", color: "#0891b2" },
 };
 
 export function protocolTone(protocol?: string): string {
@@ -230,12 +231,12 @@ export type Doc = {
 
 export const uid = () => crypto.randomUUID();
 
-export const blank = (name = "Trang 1"): Page => ({
+export const blank = (name = t("Page 1")): Page => ({
   id: uid(),
   name,
   nodes: [],
   edges: [],
-  layers: [{ id: "main", name: "Lớp mặc định", visible: true, locked: false }],
+  layers: [{ id: "main", name: t("Default layer"), visible: true, locked: false }],
   viewport: { x: 0, y: 0, zoom: 1 },
 });
 
@@ -506,7 +507,7 @@ export function example(): Doc {
 
 export function parsePages(raw: unknown): Page[] {
   if (!Array.isArray(raw) || !raw.length)
-    throw Error("Sơ đồ cần ít nhất một trang.");
+    throw Error(t("A diagram needs at least one page."));
   const ids = new Set<string>();
   for (const p of raw) {
     if (
@@ -523,7 +524,7 @@ export function parsePages(raw: unknown): Page[] {
       ![p.viewport.x, p.viewport.y, p.viewport.zoom].every(Number.isFinite) ||
       p.viewport.zoom <= 0
     )
-      throw Error("Cấu trúc trang không hợp lệ.");
+      throw Error(t("Invalid page structure."));
     ids.add(p.id);
     const ns = new Set<string>();
     const layers = new Set<string>();
@@ -537,7 +538,7 @@ export function parsePages(raw: unknown): Page[] {
         typeof l.locked !== "boolean" ||
         typeof l.visible !== "boolean"
       )
-        throw Error("Lớp không hợp lệ.");
+        throw Error(t("Invalid layer."));
       layers.add(l.id);
     }
     for (const n of p.nodes) {
@@ -564,7 +565,7 @@ export function parsePages(raw: unknown): Page[] {
         !Number.isFinite(n.position?.x) ||
         !Number.isFinite(n.position?.y)
       )
-        throw Error("Khối không hợp lệ.");
+        throw Error(t("Invalid block."));
       ns.add(n.id);
     }
     const edgeIds = new Set<string>();
@@ -578,7 +579,7 @@ export function parsePages(raw: unknown): Page[] {
         !ns.has(e.target) ||
         (e.label != null && typeof e.label !== "string")
       )
-        throw Error("Kết nối không hợp lệ.");
+        throw Error(t("Invalid connection."));
       edgeIds.add(e.id);
     }
   }

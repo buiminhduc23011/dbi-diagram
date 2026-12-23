@@ -3,6 +3,8 @@ import { useState } from "react";
 import { templatePages } from "../utils/starterFlow";
 import { current, useFlowStore } from "../store/useFlowStore";
 import { TemplateChooser } from "./TemplateChooser";
+import { useI18n } from "../i18n";
+import { useMemo } from "react";
 
 export function TemplateGallery({
   close,
@@ -11,14 +13,20 @@ export function TemplateGallery({
   close: () => void;
   fit: () => void;
 }) {
+  const { t, locale } = useI18n();
   const [index, setIndex] = useState(0);
   const s = useFlowStore(),
     p = current();
+  const pages = useMemo(
+    () => templatePages(index),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [index, locale],
+  );
   const layer = p.layers.find((l) => l.visible && !l.locked);
   const isEmpty = !p.nodes.length && !p.edges.length && !!layer;
 
   function apply(reuse: boolean) {
-    const [first, ...extra] = templatePages(index);
+    const [first, ...extra] = pages;
     if (reuse && !isEmpty) return;
     s.edit((doc) => {
       if (reuse) {
@@ -41,21 +49,21 @@ export function TemplateGallery({
     <Modal
       open
       width={870}
-      title="Thư viện mẫu"
+      title={t("Template gallery")}
       className="template-modal"
       onCancel={close}
       footer={
         <>
-          <Button onClick={close}>Hủy</Button>
+          <Button onClick={close}>{t("Cancel")}</Button>
           <Button
             onClick={() => apply(false)}
             type={isEmpty ? "default" : "primary"}
           >
-            Thêm trang mới
+            {t("Add new page")}
           </Button>
           {isEmpty && (
             <Button type="primary" onClick={() => apply(true)}>
-              Dùng trên trang này
+              {t("Use on this page")}
             </Button>
           )}
         </>

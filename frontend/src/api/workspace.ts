@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { http } from "./session";
 import type { Preview } from "../components/DiagramPreview";
+import { t } from "../i18n";
 
 export type Project = {
   id: string;
@@ -70,8 +71,8 @@ export function useWorkspace(id: string | undefined, archived: boolean) {
         if (!signal.aborted)
           setError(
             e.response?.status === 404
-              ? "Dự án không tồn tại hoặc bạn không có quyền mở dự án này."
-              : "Không tải được dữ liệu. Hãy kiểm tra kết nối và thử lại.",
+              ? t("This project does not exist or you do not have access to it.")
+              : t("Could not load data. Check your connection and try again."),
           );
       })
       .finally(() => {

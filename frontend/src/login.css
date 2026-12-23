@@ -21,6 +21,11 @@
 .login-side header {
   justify-content: space-between;
 }
+.login-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .login-brand {
   font-size: 20px;
   font-weight: 720;

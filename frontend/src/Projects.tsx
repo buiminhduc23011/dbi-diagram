@@ -64,19 +64,21 @@ import {
 import { useTheme } from "./theme/useTheme";
 import { matchWords, relativeTime } from "./utils/text";
 import { templateCatalog } from "./utils/starterFlow";
+import { useI18n } from "./i18n";
+import { LanguageSwitch } from "./components/LanguageSwitch";
 import "./projects.css";
 
 const views = [
-  { id: "home", label: "Tổng quan", icon: House },
-  { id: "active", label: "Tất cả dự án", icon: FolderKanban },
-  { id: "recent", label: "Sơ đồ gần đây", icon: Clock3 },
-  { id: "starred", label: "Đã đánh dấu", icon: Star },
-  { id: "archived", label: "Đã lưu trữ", icon: Archive },
+  { id: "home", label: "Overview", icon: House },
+  { id: "active", label: "All projects", icon: FolderKanban },
+  { id: "recent", label: "Recent diagrams", icon: Clock3 },
+  { id: "starred", label: "Starred", icon: Star },
+  { id: "archived", label: "Archived", icon: Archive },
 ];
 const sortOptions = [
-  { key: "latest", label: "Mới cập nhật", icon: <Clock3 size={15} /> },
-  { key: "first", label: "Cũ nhất", icon: <ArrowUpDown size={15} /> },
-  { key: "name", label: "Tên A – Z", icon: <ArrowDownAZ size={15} /> },
+  { key: "latest", label: "Recently updated", icon: <Clock3 size={15} /> },
+  { key: "first", label: "Oldest first", icon: <ArrowUpDown size={15} /> },
+  { key: "name", label: "Name A – Z", icon: <ArrowDownAZ size={15} /> },
 ];
 
 function itemName(item: Project | Diagram) {
@@ -106,6 +108,7 @@ function usePreference(key: string, fallback: string) {
 }
 
 export function Projects({ id }: { id?: string }) {
+  const { t, locale } = useI18n();
   const { message, modal } = App.useApp();
   const { dark, toggle } = useTheme();
   const params = new URLSearchParams(location.search);
@@ -131,7 +134,7 @@ export function Projects({ id }: { id?: string }) {
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const byOrder = (a: Project | Diagram, b: Project | Diagram) =>
     order === "name"
-      ? itemName(a).localeCompare(itemName(b), "vi", { numeric: true })
+      ? itemName(a).localeCompare(itemName(b), locale, { numeric: true })
       : (order === "first" ? 1 : -1) * a.updatedAt.localeCompare(b.updatedAt);
   const foundProjects = projects
     .filter(
@@ -155,10 +158,10 @@ export function Projects({ id }: { id?: string }) {
   const title = id
     ? project?.name
     : query
-      ? "Kết quả tìm kiếm"
+      ? t("Search results")
       : home
-        ? "Không gian làm việc"
-        : views.find((v) => v.id === view)?.label;
+        ? t("Workspace")
+        : t(views.find((v) => v.id === view)?.label ?? "");
   const newProject = () => setDialog({ kind: "project" });
   const create = (template?: number) =>
     setDialog({ kind: "diagram", template });
@@ -182,8 +185,8 @@ export function Projects({ id }: { id?: string }) {
   }
 
   useEffect(() => {
-    document.title = (title || "Dự án") + " · Flow Studio";
-  }, [title]);
+    document.title = (title || t("Projects")) + " · Flow Studio";
+  }, [title, locale]);
   useEffect(() => {
     const update = () => {
       const next = new URLSearchParams(location.search).get("view");
@@ -230,7 +233,7 @@ export function Projects({ id }: { id?: string }) {
         refresh();
       }
     } catch {
-      message.error("Thao tác chưa thành công. Hãy thử lại.");
+      message.error(t("The action did not complete. Please try again."));
     } finally {
       pending.current.delete(key);
     }
@@ -240,14 +243,17 @@ export function Projects({ id }: { id?: string }) {
     const diagram = "title" in item;
     const path = (diagram ? "/diagrams/" : "/projects/") + item.id;
     modal.confirm({
-      title: "Xóa “" + itemName(item) + "”?",
+      title: t("Delete “{name}”?", { name: itemName(item) }),
       content: diagram
-        ? "Sơ đồ và toàn bộ phiên bản sẽ bị xóa vĩnh viễn."
-        : "Thao tác này sẽ xóa vĩnh viễn dự án, " +
-          item.diagramCount +
-          " sơ đồ và toàn bộ lịch sử phiên bản. Bạn có thể lưu trữ dự án để giữ lại dữ liệu.",
-      okText: diagram ? "Xóa sơ đồ" : "Xóa dự án",
-      cancelText: "Hủy",
+        ? t(
+            "The diagram and all of its versions will be deleted permanently.",
+          )
+        : t(
+            "This will permanently delete the project, {count} diagrams and the entire version history. You can archive the project instead to keep its data.",
+            { count: item.diagramCount },
+          ),
+      okText: diagram ? t("Delete diagram") : t("Delete project"),
+      cancelText: t("Cancel"),
       okButtonProps: { danger: true },
       autoFocusButton: "cancel",
       onOk: async () => {
@@ -256,10 +262,10 @@ export function Projects({ id }: { id?: string }) {
           if (id === item.id) location.assign("/projects");
           else {
             refresh();
-            message.success("Đã xóa " + itemName(item));
+            message.success(t("Deleted {name}", { name: itemName(item) }));
           }
         } catch (e) {
-          message.error("Không thể xóa. Hãy thử lại.");
+          message.error(t("Could not delete. Please try again."));
           throw e;
         }
       },
@@ -275,7 +281,7 @@ export function Projects({ id }: { id?: string }) {
           color: p.color,
           isArchived: !p.isArchived,
         }),
-      p.isArchived ? "Đã khôi phục dự án" : "Đã chuyển dự án vào mục lưu trữ",
+      p.isArchived ? t("Project restored") : t("Project moved to archive"),
     );
   }
   function actions(item: Project | Diagram) {
@@ -284,18 +290,18 @@ export function Projects({ id }: { id?: string }) {
       ? [
           {
             key: "link",
-            label: "Sao chép liên kết",
+            label: t("Copy link"),
             icon: <Link2 size={15} />,
           },
-          { key: "rename", label: "Đổi tên", icon: <Pencil size={15} /> },
-          { key: "copy", label: "Nhân bản", icon: <Copy size={15} /> },
-          { key: "move", label: "Di chuyển", icon: <MoveRight size={15} /> },
+          { key: "rename", label: t("Rename"), icon: <Pencil size={15} /> },
+          { key: "copy", label: t("Duplicate"), icon: <Copy size={15} /> },
+          { key: "move", label: t("Move"), icon: <MoveRight size={15} /> },
         ]
       : [
-          { key: "edit", label: "Sửa dự án", icon: <Pencil size={15} /> },
+          { key: "edit", label: t("Edit project"), icon: <Pencil size={15} /> },
           {
             key: "archive",
-            label: item.isArchived ? "Khôi phục" : "Lưu trữ",
+            label: item.isArchived ? t("Restore") : t("Archive"),
             icon: item.isArchived ? (
               <ArchiveRestore size={15} />
             ) : (
@@ -307,13 +313,14 @@ export function Projects({ id }: { id?: string }) {
       { type: "divider" },
       {
         key: "delete",
-        label: diagram ? "Xóa sơ đồ" : "Xóa dự án",
+        label: diagram ? t("Delete diagram") : t("Delete project"),
         danger: true,
         icon: <Trash2 size={15} />,
       },
     );
-    const label =
-      (item.isStarred ? "Bỏ đánh dấu " : "Đánh dấu ") + itemName(item);
+    const label = item.isStarred
+      ? t("Unstar {name}", { name: itemName(item) })
+      : t("Star {name}", { name: itemName(item) });
     return (
       <div className="item-actions">
         <Tooltip title={label}>
@@ -338,7 +345,7 @@ export function Projects({ id }: { id?: string }) {
                   void run("link", async () => {
                     await copyEditorLink(item.id);
                     message.success(
-                      "Đã sao chép liên kết. Quyền truy cập vẫn giữ nguyên.",
+                      t("Link copied. Access permissions stay unchanged."),
                     );
                   });
                 if (key === "rename" || key === "move")
@@ -349,20 +356,22 @@ export function Projects({ id }: { id?: string }) {
                     async () => {
                       const { data } = await http.get("/diagrams/" + item.id);
                       await http.post("/diagrams", {
-                        title: data.title.slice(0, 190) + " (bản sao)",
+                        title: data.title.slice(0, 190) + t(" (copy)"),
                         description: data.description,
                         pagesJson: data.pagesJson,
                         projectId: data.projectId,
                       });
                     },
-                    "Đã nhân bản sơ đồ",
+                    t("Diagram duplicated"),
                   );
               } else if (key === "edit") editProject(item);
               else if (key === "archive") changeArchive(item);
             },
           }}
         >
-          <button aria-label={"Thao tác với " + itemName(item)}>
+          <button
+            aria-label={t("Actions for {name}", { name: itemName(item) })}
+          >
             <MoreHorizontal size={17} />
           </button>
         </Dropdown>
@@ -371,7 +380,7 @@ export function Projects({ id }: { id?: string }) {
   }
 
   const menu = (
-    <nav className="project-nav" aria-label="Điều hướng dự án">
+    <nav className="project-nav" aria-label={t("Project navigation")}>
       <div className="nav-links">
         {views.map(({ id: key, label, icon: Icon }) => (
           <button
@@ -380,15 +389,15 @@ export function Projects({ id }: { id?: string }) {
             onClick={() => navigate(key)}
           >
             <Icon size={18} />
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
       <div className="project-nav-label">
-        {archive ? "Kho lưu trữ" : "Dự án của bạn"}
+        {archive ? t("Archive") : t("Your projects")}
         {!archive && (
           <button
-            aria-label="Thêm dự án"
+            aria-label={t("Add project")}
             onClick={() => {
               setDrawer(false);
               newProject();
@@ -411,7 +420,7 @@ export function Projects({ id }: { id?: string }) {
           </a>
         ))}
         {!loading && !projects.length && (
-          <span>{archive ? "Kho lưu trữ trống" : "Chưa có dự án"}</span>
+          <span>{archive ? t("Archive is empty") : t("No projects yet")}</span>
         )}
       </div>
       {!archive && (
@@ -422,7 +431,8 @@ export function Projects({ id }: { id?: string }) {
             create(0);
           }}
         >
-          <LayoutTemplate size={17} /> Thư viện mẫu <ArrowRight size={14} />
+          <LayoutTemplate size={17} /> {t("Template gallery")}{" "}
+          <ArrowRight size={14} />
         </button>
       )}
     </nav>
@@ -433,7 +443,7 @@ export function Projects({ id }: { id?: string }) {
       <Dropdown
         trigger={["click"]}
         menu={{
-          items: sortOptions,
+          items: sortOptions.map((item) => ({ ...item, label: t(item.label) })),
           selectable: true,
           selectedKeys: [order],
           onClick: ({ key }) => setOrder(key),
@@ -441,23 +451,25 @@ export function Projects({ id }: { id?: string }) {
       >
         <Button
           type="text"
-          aria-label="Sắp xếp"
+          aria-label={t("Sort")}
           icon={<ArrowUpDown size={15} />}
         >
-          <span>{sortOptions.find((s) => s.key === order)?.label}</span>
+          <span>
+            {t(sortOptions.find((s) => s.key === order)?.label ?? "")}
+          </span>
           <ChevronDown size={13} />
         </Button>
       </Dropdown>
-      <div role="group" aria-label="Kiểu hiển thị" className="mode-toggle">
+      <div role="group" aria-label={t("View mode")} className="mode-toggle">
         <button
-          aria-label="Dạng lưới"
+          aria-label={t("Grid view")}
           aria-pressed={grid}
           onClick={() => setListMode("grid")}
         >
           <Grid2X2 size={16} />
         </button>
         <button
-          aria-label="Dạng danh sách"
+          aria-label={t("List view")}
           aria-pressed={!grid}
           onClick={() => setListMode("list")}
         >
@@ -468,7 +480,7 @@ export function Projects({ id }: { id?: string }) {
   );
   const showAll = (view: string) => (
     <button className="see-all" onClick={() => navigate(view)}>
-      Xem tất cả <ArrowRight size={14} />
+      {t("See all")} <ArrowRight size={14} />
     </button>
   );
   const empty = (
@@ -486,7 +498,7 @@ export function Projects({ id }: { id?: string }) {
   );
   const newDiagram = (
     <Button type="primary" icon={<Plus size={17} />} onClick={() => create()}>
-      Sơ đồ mới
+      {t("New diagram")}
     </Button>
   );
   const noMatches =
@@ -496,9 +508,9 @@ export function Projects({ id }: { id?: string }) {
   const shortcuts = (
     <section className="quick-templates">
       <div className="work-section-title">
-        <h2>Bắt đầu nhanh</h2>
+        <h2>{t("Quick start")}</h2>
         <button className="see-all" onClick={() => create(0)}>
-          Thư viện mẫu <ArrowRight size={14} />
+          {t("Template gallery")} <ArrowRight size={14} />
         </button>
       </div>
       <div className="quick-grid">
@@ -506,20 +518,20 @@ export function Projects({ id }: { id?: string }) {
           <i className="template-icon">
             <Plus size={20} />
           </i>
-          <span>Sơ đồ trống</span>
+          <span>{t("Blank diagram")}</span>
         </button>
-        {templateCatalog.slice(0, 4).map((t, i) => {
+        {templateCatalog.slice(0, 4).map((tpl, i) => {
           const Icon = templateIcons[i];
           return (
             <button
-              key={t.title}
+              key={tpl.title}
               onClick={() => create(i)}
               className={templateTones[i]}
             >
               <i className="template-icon">
                 <Icon size={19} />
               </i>
-              <span>{templateLabels[i]}</span>
+              <span>{t(templateLabels[i])}</span>
             </button>
           );
         })}
@@ -532,7 +544,7 @@ export function Projects({ id }: { id?: string }) {
         <Button
           className="nav-toggle"
           type="text"
-          aria-label="Mở điều hướng"
+          aria-label={t("Open navigation")}
           onClick={() => setDrawer(true)}
           icon={<Menu size={20} />}
         />
@@ -544,13 +556,15 @@ export function Projects({ id }: { id?: string }) {
           ref={input}
           className="global-search"
           value={search}
-          aria-label={id ? "Tìm sơ đồ trong dự án" : "Tìm dự án hoặc sơ đồ"}
-          placeholder={id ? "Tìm sơ đồ trong dự án…" : "Tìm dự án hoặc sơ đồ…"}
+          aria-label={id ? t("Search diagrams in project") : t("Search projects or diagrams")}
+          placeholder={
+            id ? t("Search diagrams in project…") : t("Search projects or diagrams…")
+          }
           prefix={<Search size={17} />}
           suffix={
             search ? (
               <button
-                aria-label="Xóa từ khóa"
+                aria-label={t("Clear search")}
                 onClick={() => {
                   setQuery("");
                   input.current?.focus();
@@ -578,19 +592,20 @@ export function Projects({ id }: { id?: string }) {
         />
         <div className="bar-account">
           {user.role === "Admin" && (
-            <Tooltip title="Quản trị hệ thống">
+            <Tooltip title={t("System administration")}>
               <Button
                 type="text"
                 href="/admin"
-                aria-label="Quản trị hệ thống"
+                aria-label={t("System administration")}
                 icon={<ShieldCheck size={18} />}
               />
             </Tooltip>
           )}
-          <Tooltip title={dark ? "Giao diện sáng" : "Giao diện tối"}>
+          <LanguageSwitch compact />
+          <Tooltip title={dark ? t("Light theme") : t("Dark theme")}>
             <Button
               type="text"
-              aria-label={dark ? "Giao diện sáng" : "Giao diện tối"}
+              aria-label={dark ? t("Light theme") : t("Dark theme")}
               icon={dark ? <Sun size={18} /> : <Moon size={18} />}
               onClick={toggle}
             />
@@ -620,7 +635,7 @@ export function Projects({ id }: { id?: string }) {
               }
             >
               <ArrowLeft size={14} />
-              {project?.isArchived ? "Đã lưu trữ" : "Tổng quan"}
+              {project?.isArchived ? t("Archived") : t("Overview")}
             </a>
           )}
           {loading ? (
@@ -629,7 +644,7 @@ export function Projects({ id }: { id?: string }) {
             <Result
               status="warning"
               title={error}
-              extra={<Button onClick={refresh}>Thử lại</Button>}
+              extra={<Button onClick={refresh}>{t("Retry")}</Button>}
             />
           ) : (
             <>
@@ -655,7 +670,7 @@ export function Projects({ id }: { id?: string }) {
                       icon={<ArchiveRestore size={16} />}
                       onClick={() => changeArchive(project)}
                     >
-                      Khôi phục
+                      {t("Restore")}
                     </Button>
                   ) : (
                     !archive && (
@@ -665,7 +680,7 @@ export function Projects({ id }: { id?: string }) {
                             onClick={() => create(0)}
                             icon={<LayoutTemplate size={16} />}
                           >
-                            Dùng mẫu
+                            {t("Use template")}
                           </Button>
                         ) : (
                           <Button
@@ -673,7 +688,7 @@ export function Projects({ id }: { id?: string }) {
                             type={view === "active" ? "primary" : "default"}
                             icon={<FolderPlus size={16} />}
                           >
-                            Dự án mới
+                            {t("New project")}
                           </Button>
                         )}
                         {view !== "active" && newDiagram}
@@ -683,24 +698,26 @@ export function Projects({ id }: { id?: string }) {
                 </div>
               </div>
               {project?.isArchived && (
-                <Alert message="Dự án đã được lưu trữ" showIcon type="info" />
+                <Alert message={t("Project is archived")} showIcon type="info" />
               )}
               {home && shortcuts}
               {noMatches ? (
                 query ? (
                   empty(
                     <SearchX />,
-                    "Không có kết quả",
-                    "Hãy thử một từ khóa khác hoặc tìm theo tên dự án.",
-                    <Button onClick={() => setQuery("")}>Xóa từ khóa</Button>,
+                    t("No results"),
+                    t("Try another keyword or search by project name."),
+                    <Button onClick={() => setQuery("")}>
+                      {t("Clear search")}
+                    </Button>,
                   )
                 ) : (
                   empty(
                     <Star />,
-                    "Chưa đánh dấu mục nào",
-                    "Nhấn vào ngôi sao cạnh dự án hoặc sơ đồ để tìm lại ở đây.",
+                    t("Nothing starred yet"),
+                    t("Click the star beside a project or diagram to find it here."),
                     <Button onClick={() => navigate("home")}>
-                      Về tổng quan
+                      {t("Back to overview")}
                     </Button>,
                   )
                 )
@@ -711,7 +728,7 @@ export function Projects({ id }: { id?: string }) {
                       <section>
                         <div className="work-section-title">
                           <h2>
-                            Dự án <small>{foundProjects.length}</small>
+                            {t("Projects")} <small>{foundProjects.length}</small>
                           </h2>
                           {home ? showAll("active") : controls}
                         </div>
@@ -739,7 +756,11 @@ export function Projects({ id }: { id?: string }) {
                                     >
                                       {p.name}
                                     </a>
-                                    <small>{p.diagramCount} sơ đồ</small>
+                                    <small>
+                                      {t("{count} diagrams", {
+                                        count: p.diagramCount,
+                                      })}
+                                    </small>
                                   </div>
                                   {!home && (
                                     <p title={p.description}>{p.description}</p>
@@ -747,7 +768,7 @@ export function Projects({ id }: { id?: string }) {
                                   {!home && (
                                     <time
                                       dateTime={p.updatedAt}
-                                      title={when(p.updatedAt)}
+                                      title={when(p.updatedAt, locale)}
                                     >
                                       {relativeTime(p.updatedAt)}
                                     </time>
@@ -760,17 +781,17 @@ export function Projects({ id }: { id?: string }) {
                           empty(
                             <Folder />,
                             archive
-                              ? "Chưa có dự án lưu trữ"
-                              : "Tạo dự án đầu tiên",
+                              ? t("No archived projects yet")
+                              : t("Create your first project"),
                             archive
-                              ? "Dự án bạn lưu trữ sẽ xuất hiện tại đây."
-                              : "Gom các sơ đồ liên quan vào cùng một dự án.",
+                              ? t("Archived projects will appear here.")
+                              : t("Group related diagrams into one project."),
                             !archive && (
                               <Button
                                 onClick={newProject}
                                 icon={<Plus size={16} />}
                               >
-                                Tạo dự án
+                                {t("Create project")}
                               </Button>
                             ),
                           )
@@ -785,7 +806,7 @@ export function Projects({ id }: { id?: string }) {
                     <section>
                       <div className="work-section-title">
                         <h2>
-                          {home ? "Sơ đồ gần đây" : "Sơ đồ"}{" "}
+                          {home ? t("Recent diagrams") : t("Diagrams")}{" "}
                           <small>{foundDocs.length}</small>
                         </h2>
                         {(home || !showProjects || !foundProjects.length) &&
@@ -807,12 +828,14 @@ export function Projects({ id }: { id?: string }) {
                                   <div className="card-canvas preview-bg">
                                     {card?.nodes.length === 0 &&
                                     card.pageCount ? (
-                                      <span>Sơ đồ trống</span>
+                                      <span>{t("Blank diagram")}</span>
                                     ) : (
                                       <DiagramPreview data={card} />
                                     )}
                                     {!id && !!pages && (
-                                      <small>{pages} trang</small>
+                                      <small>
+                                        {t("{count} pages", { count: pages })}
+                                      </small>
                                     )}
                                   </div>
                                 )}
@@ -826,14 +849,14 @@ export function Projects({ id }: { id?: string }) {
                                   <small>
                                     {id
                                       ? pages
-                                        ? pages + " trang"
+                                        ? t("{count} pages", { count: pages })
                                         : ""
                                       : names.get(d.projectId)}
                                   </small>
                                 </div>
                                 <time
                                   dateTime={d.updatedAt}
-                                  title={when(d.updatedAt)}
+                                  title={when(d.updatedAt, locale)}
                                 >
                                   {relativeTime(d.updatedAt)}
                                 </time>
@@ -846,17 +869,17 @@ export function Projects({ id }: { id?: string }) {
                         empty(
                           <FilePlus2 />,
                           project
-                            ? "Dự án chưa có sơ đồ"
-                            : "Chưa có sơ đồ gần đây",
+                            ? t("This project has no diagrams yet")
+                            : t("No recent diagrams"),
                           project?.isArchived
-                            ? "Khôi phục dự án để thêm sơ đồ."
-                            : "Dùng mẫu có sẵn hoặc bắt đầu từ một trang trống.",
+                            ? t("Restore the project to add diagrams.")
+                            : t("Use a template or start from a blank page."),
                           !project?.isArchived && (
                             <Button
                               onClick={() => create(0)}
                               icon={<LayoutTemplate size={16} />}
                             >
-                              Chọn mẫu
+                              {t("Choose a template")}
                             </Button>
                           ),
                         )
@@ -871,7 +894,7 @@ export function Projects({ id }: { id?: string }) {
                       (showDocs && foundDocs.length > limit)) && (
                       <div className="load-more">
                         <Button onClick={() => setLimit((n) => n + 12)}>
-                          Xem thêm
+                          {t("Show more")}
                         </Button>
                       </div>
                     )}

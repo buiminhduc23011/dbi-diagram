@@ -37,6 +37,7 @@ import { issues } from "../../utils/flowValidator";
 import { toMermaid, fromMermaid } from "../../utils/mermaidConverter";
 import { createDiagram, read, list, destroy } from "../../api/diagramApi";
 import { glyphs } from "../nodes/CustomShapeNode";
+import { useI18n } from "../../i18n";
 
 import { VersionHistory } from "./VersionHistory";
 
@@ -73,6 +74,7 @@ export function Panels({
   save: () => Promise<boolean>;
   openDoc: (d: Doc) => void;
 }) {
+  const { t } = useI18n();
   const s = useFlowStore(),
     p = current(),
     rf = useReactFlow(),
@@ -96,15 +98,16 @@ export function Panels({
         )
           data.push({
             id: s.doc.projectId,
-            name: s.doc.projectName ?? "Dự án hiện tại",
+            name: s.doc.projectName ?? t("Current project"),
           });
         setProjects(data);
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          message.error("Không tải được danh sách dự án.");
+          message.error(t("Could not load the project list."));
       });
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, s.doc.projectId, s.doc.projectName, message]);
   useEffect(() => {
     if (kind !== "workspace") return;
@@ -128,7 +131,7 @@ export function Panels({
     setBusy(true);
     try {
       if (!(await save())) {
-        message.warning("Hãy đồng bộ sơ đồ hiện tại trước khi chuyển.");
+        message.warning(t("Sync the current diagram before switching."));
         return;
       }
       const currentDoc = useFlowStore.getState().doc;
@@ -136,14 +139,20 @@ export function Panels({
         ? await read(id)
         : await createDiagram(draft.trim(), [blank()], projectId);
       if (currentDoc !== useFlowStore.getState().doc) {
-        message.info("Sơ đồ vừa thay đổi. Đã giữ lại trang đang mở.");
+        message.info(
+          t("The diagram just changed. The open page was kept."),
+        );
         if (!id) setDocs(await list(projectId));
         return;
       }
       openDoc(nextDoc);
       close();
     } catch {
-      message.error(id ? "Không mở được sơ đồ." : "Không thể tạo sơ đồ.");
+      message.error(
+        id
+          ? t("Could not open the diagram.")
+          : t("Could not create the diagram."),
+      );
     } finally {
       setBusy(false);
     }
@@ -244,7 +253,9 @@ export function Panels({
       ensureVisible(n.id);
     } else {
       setAutoPlay(false);
-      message.warning("Thêm điểm bắt đầu hoặc sự kiện để mô phỏng luồng.");
+      message.warning(
+        t("Add a start or event block to simulate the flow."),
+      );
     }
   }
 
@@ -321,7 +332,7 @@ export function Panels({
       )
     ) {
       message.info(
-        "Hãy hiện và mở khóa các lớp trước khi thay đổi toàn trang.",
+        t("Show and unlock layers before replacing the whole page."),
       );
       return;
     }
@@ -330,13 +341,15 @@ export function Panels({
       fromMermaid(draft, changed);
       const apply = () => {
         if (current() !== p) {
-          message.warning("Trang đã thay đổi. Hãy kiểm tra lại nội dung.");
+          message.warning(
+            t("The page changed. Review the content again."),
+          );
           return;
         }
         s.pageEdit((page) => Object.assign(page, changed));
         s.select([]);
         setTimeout(() => void rf.fitView({ padding: 0.23, maxZoom: 1.1 }), 60);
-        message.success("Đã cập nhật sơ đồ từ mã Mermaid");
+        message.success(t("Diagram updated from Mermaid code"));
       };
       const removed = p.nodes.filter(
         (n) => !changed.nodes.some((x) => x.id === n.id),
@@ -346,15 +359,13 @@ export function Panels({
       ).length;
       if (removed || removedEdges)
         modal.confirm({
-          title: "Thay đổi nội dung trang?",
-          content:
-            "Mã mới sẽ loại bỏ " +
-            removed +
-            " khối và " +
-            removedEdges +
-            " kết nối. Bạn có thể hoàn tác.",
-          okText: "Áp dụng",
-          cancelText: "Hủy",
+          title: t("Replace page content?"),
+          content: t(
+            "The new code will remove {blocks} blocks and {edges} connections. You can undo this.",
+            { blocks: removed, edges: removedEdges },
+          ),
+          okText: t("Apply"),
+          cancelText: t("Cancel"),
           autoFocusButton: "cancel",
           onOk: apply,
         });
@@ -363,7 +374,7 @@ export function Panels({
       message.error(
         e instanceof Error
           ? e.message.slice(0, 200)
-          : "Mã Mermaid không hợp lệ.",
+          : t("Invalid Mermaid code."),
       );
     }
   };
@@ -373,16 +384,16 @@ export function Panels({
   const isFinished = !!here && !stopped && next.length === 0;
   const isDecision = !!here && !stopped && next.length > 1;
   const simStatus = !here
-    ? "Thiếu điểm đầu"
+    ? t("Missing start point")
     : stopped
-      ? "Đang tạm dừng"
+      ? t("Paused")
       : isFinished
-        ? "Đã hoàn tất"
+        ? t("Completed")
         : isDecision
-          ? "Chờ chọn nhánh"
+          ? t("Waiting for branch")
           : autoPlay
-            ? "Đang chạy"
-            : "Từng bước";
+            ? t("Running")
+            : t("Step by step");
 
   const simStatusTone = isFinished
     ? "ok"
@@ -399,8 +410,12 @@ export function Panels({
       return (
         <div className="panel-empty-box">
           <CheckCircle2 size={28} />
-          <strong>Vùng vẽ đang trống</strong>
-          <p>Thêm khối để kiểm tra cấu trúc luồng và dữ liệu JSON.</p>
+          <strong>{t("The canvas is empty")}</strong>
+          <p>
+            {t(
+              "Add blocks to validate the flow structure and JSON data.",
+            )}
+          </p>
         </div>
       );
     }
@@ -411,9 +426,14 @@ export function Panels({
             <div className="val-summary has-issues">
               <AlertTriangle size={16} />
               <div>
-                <strong>Phát hiện {errors.length} vấn đề</strong>
+                <strong>
+                  {t("Found {count} issues", { count: errors.length })}
+                </strong>
                 <small>
-                  {errorCount} lỗi · {warnCount} cảnh báo
+                  {t("{errors} errors · {warnings} warnings", {
+                    errors: errorCount,
+                    warnings: warnCount,
+                  })}
                 </small>
               </div>
             </div>
@@ -444,7 +464,10 @@ export function Panels({
                     <p>{err.text}</p>
                   </div>
                   {(err.id || err.edgeId) && (
-                    <span className="issue-locate" title="Định vị trên sơ đồ">
+                    <span
+                      className="issue-locate"
+                      title={t("Locate on the diagram")}
+                    >
                       <Crosshair size={13} />
                     </span>
                   )}
@@ -458,17 +481,19 @@ export function Panels({
                 icon={<SlidersHorizontal size={13} />}
                 onClick={onOpenInspector}
               >
-                Sửa trong bảng thuộc tính
+                {t("Edit in properties panel")}
               </Button>
             )}
           </>
         ) : (
           <div className="panel-result">
             <CheckCircle2 size={30} />
-            <h3>Không phát hiện vấn đề</h3>
+            <h3>{t("No issues found")}</h3>
             <p>
-              Đã kiểm tra cấu trúc và cú pháp JSON của {p.nodes.length} khối và{" "}
-              {p.edges.length} đường nối.
+              {t(
+                "Validated the structure and JSON syntax of {blocks} blocks and {edges} connections.",
+                { blocks: p.nodes.length, edges: p.edges.length },
+              )}
             </p>
           </div>
         )}
@@ -494,9 +519,9 @@ export function Panels({
               setAutoPlay((a) => !a);
             }}
           >
-            {autoPlay ? "Tạm dừng" : "Tự chạy"}
+            {autoPlay ? t("Pause") : t("Auto run")}
           </Button>
-          <Tooltip title="Quay lại một bước">
+          <Tooltip title={t("Go back one step")}>
             <Button
               size="small"
               icon={<StepBack size={15} />}
@@ -504,7 +529,7 @@ export function Panels({
               onClick={stepBack}
             />
           </Tooltip>
-          <Tooltip title="Chạy lại từ đầu">
+          <Tooltip title={t("Restart from the beginning")}>
             <Button
               size="small"
               icon={<RotateCcw size={15} />}
@@ -513,7 +538,7 @@ export function Panels({
           </Tooltip>
           <Select
             size="small"
-            aria-label="Tốc độ mô phỏng"
+            aria-label={t("Simulation speed")}
             style={{ width: 74 }}
             value={simSpeed}
             onChange={setSimSpeed}
@@ -531,7 +556,9 @@ export function Panels({
               {simStatus}
             </span>
             {trace.length > 0 && (
-              <span className="sim-step-num">Bước {trace.length}</span>
+              <span className="sim-step-num">
+                {t("Step {step}", { step: trace.length })}
+              </span>
             )}
           </div>
           <div className="sim-node-title">
@@ -544,13 +571,15 @@ export function Panels({
               </span>
             )}
             <div style={{ minWidth: 0, flex: 1 }}>
-              <h3>{here?.data.label ?? "Chưa có điểm bắt đầu"}</h3>
+              <h3>
+                {here?.data.label ?? t("No start point yet")}
+              </h3>
               <small>
                 {here
-                  ? [names[here.data.shape], ownerMeta, here.data.sla]
+                  ? [t(names[here.data.shape]), ownerMeta, here.data.sla]
                       .filter(Boolean)
                       .join(" · ")
-                  : "Thêm khối đầu hoặc sự kiện để chạy"}
+                  : t("Add a start block or event to run")}
               </small>
             </div>
           </div>
@@ -576,7 +605,7 @@ export function Panels({
             <div className="sim-payload-box">
               <div className="sim-payload-head">
                 <Braces size={11} />
-                <span>Dữ liệu và tín hiệu</span>
+                <span>{t("Data and signals")}</span>
               </div>
               <pre>{here.data.payload.trim()}</pre>
             </div>
@@ -585,7 +614,9 @@ export function Panels({
           {here && !stopped && next.length > 0 && (
             <div className="sim-branches">
               <span className="sim-prompt">
-                {next.length > 1 ? "Chọn nhánh phản hồi" : "Bước tiếp theo"}
+                {next.length > 1
+                  ? t("Choose a response branch")
+                  : t("Next step")}
               </span>
               {next.map((e) => {
                 const target = p.nodes.find((n) => n.id === e.target);
@@ -606,7 +637,7 @@ export function Panels({
                       <span className="branch-pill">{branchLabel}</span>
                     )}
                     <span className="branch-target">
-                      {target?.data.label || "Bước tiếp theo"}
+                      {target?.data.label || t("Next step")}
                     </span>
                     <ArrowRight size={14} />
                   </button>
@@ -617,13 +648,14 @@ export function Panels({
 
           {isFinished && (
             <p className="sim-complete-msg">
-              <CheckCircle2 size={14} /> Đã đi đến cuối nhánh.
+              <CheckCircle2 size={14} /> {t("Reached the end of the branch.")}
             </p>
           )}
           {stopped && (
             <p className="sim-stopped-msg">
-              Đã tạm dừng. Chạy lại hoặc chọn một bước trong lịch sử để tiếp
-              tục.
+              {t(
+                "Paused. Run again or choose a step from the history to continue.",
+              )}
             </p>
           )}
         </div>
@@ -635,14 +667,14 @@ export function Panels({
             className="sim-from-sel"
             onClick={() => start(true, false)}
           >
-            Mô phỏng từ khối đã chọn
+            {t("Simulate from the selected block")}
           </Button>
         )}
 
         <div className="trace-section">
           <div className="section-kicker">
-            <span>Lịch sử chạy</span>
-            <span>{trace.length} bước</span>
+            <span>{t("Run history")}</span>
+            <span>{t("{count} steps", { count: trace.length })}</span>
           </div>
           <div className="trace-list">
             {trace.map((item, i) => {
@@ -653,7 +685,7 @@ export function Panels({
                   key={i}
                   type="button"
                   className={"trace-item" + (active ? " active" : "")}
-                  title="Quay lại bước này"
+                  title={t("Return to this step")}
                   onClick={() => jumpToStep(i)}
                 >
                   <span className="trace-index">{i + 1}</span>
@@ -661,7 +693,7 @@ export function Panels({
                     {nodeObj?.data.protocol
                       ? `[${nodeObj.data.protocol}] `
                       : ""}
-                    {nodeObj?.data.label ?? "Khối đã xóa"}
+                    {nodeObj?.data.label ?? t("Deleted block")}
                   </span>
                   {item.branchLabel && (
                     <span className="trace-branch">{item.branchLabel}</span>
@@ -678,7 +710,7 @@ export function Panels({
   const renderMermaidContent = () => (
     <div className="docked-body mermaid-body">
       <div className="mermaid-hint">
-        <span>Mã luồng Mermaid</span>
+        <span>{t("Mermaid flow code")}</span>
         <button
           type="button"
           className="copy-link"
@@ -688,18 +720,18 @@ export function Panels({
               setCopied(true);
               setTimeout(() => setCopied(false), 1600);
             } catch {
-              message.warning("Không truy cập được bộ nhớ tạm");
+              message.warning(t("Could not access the clipboard"));
             }
           }}
         >
           {copied ? <Check size={13} /> : <Copy size={13} />}
-          {copied ? "Đã sao chép" : "Sao chép"}
+          {copied ? t("Copied") : t("Copy")}
         </button>
       </div>
       <Input.TextArea
         spellCheck={false}
         className="mermaid-textarea"
-        aria-label="Mã nguồn Mermaid"
+        aria-label={t("Mermaid source code")}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
@@ -715,15 +747,15 @@ export function Panels({
         disabled={draft === mermaid || !draft.trim()}
         onClick={applyMermaid}
       >
-        Áp dụng vào sơ đồ
+        {t("Apply to diagram")}
       </Button>
     </div>
   );
 
   const dockedTitles: Record<string, string> = {
-    validate: "Kiểm tra luồng",
-    simulate: "Mô phỏng",
-    mermaid: "Mã Mermaid",
+    validate: t("Validate flow"),
+    simulate: t("Simulate"),
+    mermaid: t("Mermaid code"),
   };
 
   if (DOCKED_PANELS.has(kind)) {
@@ -758,8 +790,8 @@ export function Panels({
           </span>
           <button
             type="button"
-            aria-label={"Đóng " + dockedTitles[kind]}
-            title="Đóng bảng (Esc)"
+            aria-label={t("Close {panel}", { panel: dockedTitles[kind] })}
+            title={t("Close panel (Esc)")}
             onClick={close}
           >
             <X size={16} />
@@ -775,40 +807,46 @@ export function Panels({
     const mod = isMac ? "⌘" : "Ctrl";
     const groups: [string, [string, string][]][] = [
       [
-        "Vẽ sơ đồ",
+        t("Draw diagrams"),
         [
-          ["Thêm khối tại con trỏ", "/"],
-          ["Thêm khối nối tiếp", "Kéo dây ra vùng trống"],
-          ["Tìm khối, API, PLC hoặc lệnh", `${mod} K`],
-          ["Sửa nhãn khối hoặc đường nối", "Nhấp đúp"],
+          [t("Insert block at pointer"), "/"],
+          [t("Add connected block"), t("Drag wire to empty canvas")],
+          [t("Find blocks, APIs, PLCs or commands"), `${mod} K`],
+          [t("Edit block or connection label"), t("Double-click")],
         ],
       ],
       [
-        "Điều hướng",
+        t("Navigation"),
         [
-          ["Di chuyển tạm thời", "Space + kéo"],
-          ["Chọn / Di chuyển vùng vẽ", "V / H"],
-          ["Vừa khung", "Shift 1"],
-          ["Chế độ tập trung", "F"],
-          ["Xem phím tắt", "?"],
-          ["Thu phóng", "Cuộn / Chụm ngón"],
-          ["Đặt lại tỷ lệ 100%", "Nhấn vào tỷ lệ %"],
+          [t("Pan temporarily"), t("Space + drag")],
+          [t("Select / Pan canvas"), "V / H"],
+          [t("Fit to frame"), "Shift 1"],
+          [t("Focus mode"), "F"],
+          [t("Show shortcuts"), "?"],
+          [t("Zoom"), t("Scroll / Pinch")],
+          [t("Reset zoom to 100%"), t("Click the % value")],
         ],
       ],
       [
-        "Chỉnh sửa",
+        t("Editing"),
         [
-          ["Chọn tất cả", `${mod} A`],
-          ["Sao chép / Cắt / Dán", `${mod} C / X / V`],
-          ["Nhân bản vùng chọn", `${mod} D`],
-          ["Xóa vùng chọn", "Delete / Backspace"],
-          ["Hoàn tác / Làm lại", `${mod} Z / Y`],
-          ["Lưu ngay", `${mod} S`],
+          [t("Select all"), `${mod} A`],
+          [t("Copy / Cut / Paste"), `${mod} C / X / V`],
+          [t("Duplicate selection"), `${mod} D`],
+          [t("Delete selection"), "Delete / Backspace"],
+          [t("Undo / Redo"), `${mod} Z / Y`],
+          [t("Save now"), `${mod} S`],
         ],
       ],
     ];
     return (
-      <Modal open title="Phím tắt" footer={null} width={460} onCancel={close}>
+      <Modal
+        open
+        title={t("Keyboard shortcuts")}
+        footer={null}
+        width={460}
+        onCancel={close}
+      >
         <div className="shortcuts-grid">
           {groups.map(([group, rows]) => (
             <div key={group} className="shortcut-group">
@@ -834,7 +872,7 @@ export function Panels({
     <Drawer
       width={365}
       open
-      title="Chuyển sơ đồ"
+      title={t("Switch diagram")}
       placement="left"
       closable={!busy}
       maskClosable={!busy}
@@ -843,14 +881,14 @@ export function Panels({
     >
       <Select
         disabled={busy}
-        aria-label="Dự án"
+        aria-label={t("Project")}
         style={{ width: "100%", marginBottom: 12 }}
         value={projectId}
         onChange={setProjectId}
         options={projects.map((p) => ({ value: p.id, label: p.name }))}
       />
       <label htmlFor="new-diagram" className="drawer-field-label">
-        Tạo sơ đồ mới
+        {t("Create new diagram")}
       </label>
       <form
         className="panel-actions"
@@ -862,7 +900,7 @@ export function Panels({
         <Input
           id="new-diagram"
           maxLength={200}
-          placeholder="Tên sơ đồ…"
+          placeholder={t("Diagram name…")}
           value={draft}
           disabled={busy}
           onChange={(e) => setDraft(e.target.value)}
@@ -874,11 +912,11 @@ export function Panels({
           disabled={!draft.trim()}
           htmlType="submit"
         >
-          Tạo
+          {t("Create")}
         </Button>
       </form>
       <div className="section-kicker" style={{ marginTop: 18 }}>
-        <span>Sơ đồ đã lưu</span>
+        <span>{t("Saved diagrams")}</span>
         <span>{docs.length}</span>
       </div>
       {loading ? (
@@ -899,20 +937,23 @@ export function Panels({
                 onClick={() => void openDiagram(d.id)}
               >
                 <span>{d.title}</span>
-                {isCurrent && <em className="current-pill">Đang mở</em>}
+                {isCurrent && (
+                  <em className="current-pill">{t("Open")}</em>
+                )}
               </Button>
               {!isCurrent && !busy && (
                 <button
                   type="button"
                   className="doc-del-btn"
-                  aria-label={"Xóa " + d.title}
-                  title="Xóa sơ đồ"
+                  aria-label={t("Delete {title}", { title: d.title })}
+                  title={t("Delete diagram")}
                   onClick={() =>
                     modal.confirm({
-                      title: `Xóa “${d.title}”?`,
-                      content:
-                        "Sơ đồ và lịch sử phiên bản sẽ bị xóa vĩnh viễn.",
-                      okText: "Xóa",
+                      title: t("Delete “{title}”?", { title: d.title }),
+                      content: t(
+                        "The diagram and its version history will be deleted permanently.",
+                      ),
+                      okText: t("Delete"),
                       okButtonProps: { danger: true },
                       autoFocusButton: "cancel",
                       onOk: async () => {
@@ -920,9 +961,9 @@ export function Panels({
                           await destroy(d.id);
                           const nextDocs = docs.filter((x) => x.id !== d.id);
                           setDocs(nextDocs);
-                          message.success("Đã xóa sơ đồ");
+                          message.success(t("Diagram deleted"));
                         } catch {
-                          message.error("Không thể xóa sơ đồ.");
+                          message.error(t("Could not delete the diagram."));
                         }
                       },
                     })
@@ -937,7 +978,7 @@ export function Panels({
       ) : (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="Chưa có sơ đồ nào trong dự án này"
+          description={t("No diagrams in this project yet")}
         />
       )}
     </Drawer>

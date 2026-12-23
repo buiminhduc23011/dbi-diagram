@@ -47,6 +47,7 @@ import {
   type EdgeMeta,
 } from "../../model";
 import { glyphs } from "../nodes/CustomShapeNode";
+import { useI18n } from "../../i18n";
 
 export const swatches = [
   "#ffffff",
@@ -134,8 +135,8 @@ function SegmentedToggle({
 const EDGE_PRESETS: [string, EdgeSemantic][] = [
   ["200 OK", "success"],
   ["4xx / 5xx", "error"],
-  ["Có", "success"],
-  ["Không", "error"],
+  ["Yes", "success"],
+  ["No", "error"],
   ["Pass", "success"],
   ["NG / Fail", "error"],
   ["Webhook", "async"],
@@ -199,6 +200,7 @@ export default function PropertiesInspector({
   onCollapse?: () => void;
   onDuplicate?: () => void;
 }) {
+  const { t } = useI18n();
   const s = useFlowStore();
   const { message } = AntApp.useApp();
   const selectedNodes = page.nodes.filter((nd) => s.selected.includes(nd.id));
@@ -298,32 +300,32 @@ export default function PropertiesInspector({
   }
 
   const selectionTag = isMulti
-    ? `${selectedNodes.length} khối`
+    ? t("{count} blocks", { count: selectedNodes.length })
     : n
-      ? "Khối"
+      ? t("Block")
       : e
-        ? "Đường nối"
-        : "Vùng vẽ";
+        ? t("Connection")
+        : t("Canvas");
 
   return (
     <Layout.Sider
       width={300}
       theme="light"
       className="inspector"
-      aria-label="Thuộc tính"
+      aria-label={t("Properties")}
     >
       <div className="pane-heading">
         <span className="pane-title-group">
           <span role="heading" aria-level={2} className="pane-title">
-            Thuộc tính
+            {t("Properties")}
           </span>
           <span className="pane-context-pill">{selectionTag}</span>
         </span>
         {onCollapse ? (
-          <Tooltip title="Thu bảng thuộc tính">
+          <Tooltip title={t("Collapse properties panel")}>
             <button
               type="button"
-              aria-label="Thu bảng thuộc tính"
+              aria-label={t("Collapse properties panel")}
               onClick={onCollapse}
             >
               <PanelRightClose size={16} />
@@ -343,28 +345,30 @@ export default function PropertiesInspector({
             <Layers3 size={17} />
           </div>
           <div className="identity-copy">
-            <strong>{selectedNodes.length} khối được chọn</strong>
-            <small>Chỉnh sửa nhiều khối</small>
+            <strong>
+              {t("{count} blocks selected", { count: selectedNodes.length })}
+            </strong>
+            <small>{t("Edit multiple blocks")}</small>
           </div>
           <div className="identity-actions">
             {onDuplicate && (
-              <Tooltip title="Nhân bản vùng chọn (Ctrl D)">
+              <Tooltip title={t("Duplicate selection (Ctrl D)")}>
                 <button
                   type="button"
                   disabled={!!locked}
-                  aria-label="Nhân bản vùng chọn"
+                  aria-label={t("Duplicate selection")}
                   onClick={onDuplicate}
                 >
                   <Copy size={14} />
                 </button>
               </Tooltip>
             )}
-            <Tooltip title="Xóa vùng chọn (Del)">
+            <Tooltip title={t("Delete selection (Del)")}>
               <button
                 type="button"
                 className="danger"
                 disabled={!!locked}
-                aria-label="Xóa vùng chọn"
+                aria-label={t("Delete selection")}
                 onClick={removeSelection}
               >
                 <Trash2 size={14} />
@@ -387,17 +391,17 @@ export default function PropertiesInspector({
             <Icon size={18} />
           </div>
           <div className="identity-copy">
-            <strong title={n.data.label || names[n.data.shape]}>
-              {n.data.label?.trim() || names[n.data.shape]}
+            <strong title={n.data.label || t(names[n.data.shape])}>
+              {n.data.label?.trim() || t(names[n.data.shape])}
             </strong>
             <small>
               {locked ? (
                 <span className="locked-note">
-                  <Lock size={10} /> Lớp đã khóa
+                  <Lock size={10} /> {t("Layer locked")}
                 </span>
               ) : (
                 <span className="identity-sub">
-                  <span>{names[n.data.shape]}</span>
+                  <span>{t(names[n.data.shape])}</span>
                   {n.data.protocol && (
                     <span className="identity-proto">{n.data.protocol}</span>
                   )}
@@ -407,23 +411,23 @@ export default function PropertiesInspector({
           </div>
           <div className="identity-actions">
             {onDuplicate && (
-              <Tooltip title="Nhân bản (Ctrl D)">
+              <Tooltip title={t("Duplicate (Ctrl D)")}>
                 <button
                   type="button"
                   disabled={!!locked}
-                  aria-label="Nhân bản khối"
+                  aria-label={t("Duplicate block")}
                   onClick={onDuplicate}
                 >
                   <Copy size={14} />
                 </button>
               </Tooltip>
             )}
-            <Tooltip title="Xóa (Del)">
+            <Tooltip title={t("Delete (Del)")}>
               <button
                 type="button"
                 className="danger"
                 disabled={!!locked}
-                aria-label="Xóa khối"
+                aria-label={t("Delete block")}
                 onClick={removeSelection}
               >
                 <Trash2 size={14} />
@@ -442,31 +446,31 @@ export default function PropertiesInspector({
             <GitCommitHorizontal size={17} />
           </div>
           <div className="identity-copy">
-            <strong>Đường nối</strong>
+            <strong>{t("Connection")}</strong>
             <small
               title={`${sourceNode?.data.label ?? ""} → ${targetNode?.data.label ?? ""}`}
             >
-              {sourceNode?.data.label || "Nguồn"}{" "}
+              {sourceNode?.data.label || t("Source")}{" "}
               {edgeMeta.bidirectional ? "↔" : "→"}{" "}
-              {targetNode?.data.label || "Đích"}
+              {targetNode?.data.label || t("Target")}
             </small>
           </div>
           <div className="identity-actions">
-            <Tooltip title="Đảo chiều">
+            <Tooltip title={t("Reverse direction")}>
               <button
                 type="button"
-                aria-label="Đảo chiều kết nối"
+                aria-label={t("Reverse connection direction")}
                 disabled={!!locked}
                 onClick={reverseEdge}
               >
                 <ArrowLeftRight size={14} />
               </button>
             </Tooltip>
-            <Tooltip title="Xóa kết nối (Del)">
+            <Tooltip title={t("Delete connection (Del)")}>
               <button
                 type="button"
                 className="danger"
-                aria-label="Xóa kết nối"
+                aria-label={t("Delete connection")}
                 disabled={!!locked}
                 onClick={removeSelection}
               >
@@ -485,9 +489,9 @@ export default function PropertiesInspector({
       >
         {isMulti ? (
           <>
-            <Section title="Kiểu hiển thị chung">
+            <Section title={t("Shared appearance")}>
               <div className="field-row">
-                <span>Màu nền</span>
+                <span>{t("Fill color")}</span>
                 <ColorPicker
                   value={selectedNodes[0].data.fill}
                   showText={(c) => c.toHexString().toUpperCase()}
@@ -501,7 +505,7 @@ export default function PropertiesInspector({
                   <button
                     type="button"
                     key={c}
-                    aria-label={"Tô màu " + c}
+                    aria-label={t("Fill color {color}", { color: c })}
                     disabled={!!locked}
                     style={{ background: c }}
                     onClick={() => updateSelected((nd) => (nd.data.fill = c))}
@@ -509,24 +513,24 @@ export default function PropertiesInspector({
                 ))}
               </div>
               <div className="field-row">
-                <span>Kiểu viền</span>
+                <span>{t("Border style")}</span>
                 <SegmentedToggle
-                  ariaLabel="Kiểu viền chung"
+                  ariaLabel={t("Shared border style")}
                   disabled={!!locked}
-                  value={selectedNodes[0].data.dashed ? "Đứt" : "Liền"}
+                  value={selectedNodes[0].data.dashed ? "Dashed" : "Solid"}
                   options={[
-                    { value: "Liền", label: "Liền" },
-                    { value: "Đứt", label: "Đứt" },
+                    { value: "Solid", label: t("Solid") },
+                    { value: "Dashed", label: t("Dashed") },
                   ]}
                   onChange={(v) =>
-                    updateSelected((nd) => (nd.data.dashed = v === "Đứt"))
+                    updateSelected((nd) => (nd.data.dashed = v === "Dashed"))
                   }
                 />
               </div>
               <div className="field-row">
-                <span>Cỡ chữ</span>
+                <span>{t("Font size")}</span>
                 <InputNumber
-                  aria-label="Cỡ chữ chung"
+                  aria-label={t("Shared font size")}
                   prefix={<CaseSensitive size={14} />}
                   suffix="px"
                   min={8}
@@ -542,9 +546,9 @@ export default function PropertiesInspector({
                 />
               </div>
             </Section>
-            <Section title="Chuyển đến lớp">
+            <Section title={t("Move to layer")}>
               <Select
-                aria-label="Lớp của các khối"
+                aria-label={t("Layer of the blocks")}
                 style={{ width: "100%" }}
                 prefix={<Layers3 size={14} />}
                 value={selectedNodes[0].data.layer}
@@ -561,10 +565,10 @@ export default function PropertiesInspector({
           </>
         ) : n ? (
           <>
-            <Section title="Nội dung khối">
-              <Form.Item label="Tên thao tác">
+            <Section title={t("Block content")}>
+              <Form.Item label={t("Action name")}>
                 <Input.TextArea
-                  aria-label="Tên thao tác"
+                  aria-label={t("Action name")}
                   autoSize={{ minRows: 1, maxRows: 4 }}
                   value={n.data.label}
                   onChange={(ev) =>
@@ -576,13 +580,13 @@ export default function PropertiesInspector({
                 />
               </Form.Item>
               <div className="field-row">
-                <span>Loại khối</span>
+                <span>{t("Block type")}</span>
                 <Select
-                  aria-label="Loại khối"
+                  aria-label={t("Block type")}
                   value={n.data.shape}
                   options={shapes.map((sh) => ({
                     value: sh,
-                    label: names[sh],
+                    label: t(names[sh]),
                   }))}
                   onChange={(nextShape: Shape) =>
                     update((target) => {
@@ -614,11 +618,11 @@ export default function PropertiesInspector({
                 />
               </div>
               {n.data.shape === "module" && (
-                <Form.Item label="Trang liên kết" style={{ marginTop: 10 }}>
+                <Form.Item label={t("Linked page")} style={{ marginTop: 10 }}>
                   <Select
-                    aria-label="Trang liên kết"
+                    aria-label={t("Linked page")}
                     allowClear
-                    placeholder="Chọn trang luồng con…"
+                    placeholder={t("Choose a subflow page…")}
                     value={n.data.linkedPage}
                     options={s.doc.pages
                       .filter((p) => p.id !== page.id)
@@ -635,13 +639,13 @@ export default function PropertiesInspector({
             </Section>
 
             <Section
-              title="Thông số thiết bị và API"
+              title={t("Device and API parameters")}
               badge={n.data.protocol || undefined}
             >
               <div className="field-row" style={{ marginBottom: 10 }}>
-                <span>Giao thức</span>
+                <span>{t("Protocol")}</span>
                 <AutoComplete
-                  aria-label="Giao thức"
+                  aria-label={t("Protocol")}
                   allowClear
                   placeholder="POST, OPC-UA…"
                   value={n.data.protocol ?? ""}
@@ -654,20 +658,20 @@ export default function PropertiesInspector({
               <Form.Item
                 label={
                   n.data.shape === "machine" || n.data.shape === "io"
-                    ? "Địa chỉ PLC, thanh ghi hoặc thiết bị"
+                    ? t("PLC, register or device address")
                     : n.data.shape === "group"
-                      ? "Mạng hoặc mô tả vùng"
-                      : "Địa chỉ API, chủ đề hoặc đích"
+                      ? t("Network or zone description")
+                      : t("API address, topic or target")
                 }
               >
                 <Input
-                  aria-label="Địa chỉ hoặc mô tả"
+                  aria-label={t("Address or description")}
                   className="mono-input"
                   allowClear
                   placeholder={
                     n.data.shape === "machine" || n.data.shape === "io"
-                      ? "Ví dụ, PLC-01 · DB10.W0"
-                      : "Ví dụ, /api/v1/partner/orders"
+                      ? t("For example, PLC-01 · DB10.W0")
+                      : t("For example, /api/v1/partner/orders")
                   }
                   value={n.data.endpoint ?? ""}
                   onChange={(ev) =>
@@ -680,18 +684,18 @@ export default function PropertiesInspector({
               </Form.Item>
 
               <div className="spec-two-col">
-                <Form.Item label="Phụ trách">
+                <Form.Item label={t("Owner")}>
                   <Input
-                    aria-label="Phụ trách"
-                    placeholder="Ví dụ, SAP, Line-A"
+                    aria-label={t("Owner")}
+                    placeholder={t("For example, SAP, Line-A")}
                     value={getMetaKey("owner")}
                     onChange={(ev) => setMetaKey("owner", ev.target.value)}
                   />
                 </Form.Item>
-                <Form.Item label="SLA / Chu kỳ">
+                <Form.Item label={t("SLA / Cycle")}>
                   <Input
-                    aria-label="SLA hoặc chu kỳ"
-                    placeholder="Ví dụ, 150ms · 3x"
+                    aria-label={t("SLA or cycle")}
+                    placeholder={t("For example, 150ms · 3x")}
                     value={n.data.sla ?? ""}
                     onChange={(ev) => data({ sla: ev.target.value })}
                   />
@@ -699,11 +703,11 @@ export default function PropertiesInspector({
               </div>
 
               <div className="field-row" style={{ marginBottom: 10 }}>
-                <span>Trạng thái</span>
+                <span>{t("Status")}</span>
                 <Select
-                  aria-label="Trạng thái"
+                  aria-label={t("Status")}
                   allowClear
-                  placeholder="Không có"
+                  placeholder={t("None")}
                   value={getMetaKey("status") || undefined}
                   options={STATUS_OPTIONS.map((st) => ({ value: st }))}
                   onChange={(val) => setMetaKey("status", val ?? "")}
@@ -716,33 +720,33 @@ export default function PropertiesInspector({
                   label={
                     <span className="payload-label-row">
                       <span className="payload-label-title">
-                        <span>Dữ liệu JSON</span>
+                        <span>{t("JSON data")}</span>
                         {payloadState === "valid" && (
                           <span
                             className="json-dot valid"
-                            title="JSON hợp lệ"
+                            title={t("Valid JSON")}
                           />
                         )}
                         {payloadState === "invalid" && (
                           <span
                             className="json-dot invalid"
-                            title="Cú pháp JSON không hợp lệ"
+                            title={t("Invalid JSON syntax")}
                           />
                         )}
                       </span>
                       <span className="payload-actions">
                         <button
                           type="button"
-                          title="Chèn dữ liệu mẫu"
+                          title={t("Insert sample data")}
                           onClick={() =>
                             data({ payload: samplePayloadFor(n.data.shape) })
                           }
                         >
-                          <Wand2 size={11} /> Mẫu
+                          <Wand2 size={11} /> {t("Sample")}
                         </button>
                         <button
                           type="button"
-                          title="Định dạng JSON"
+                          title={t("Format JSON")}
                           onClick={() => {
                             const raw = n.data.payload?.trim();
                             if (!raw) return;
@@ -755,18 +759,18 @@ export default function PropertiesInspector({
                                 ),
                               });
                             } catch {
-                              message.warning("Cú pháp JSON không hợp lệ");
+                              message.warning(t("Invalid JSON syntax"));
                             }
                           }}
                         >
-                          <Braces size={11} /> Định dạng
+                          <Braces size={11} /> {t("Format")}
                         </button>
                       </span>
                     </span>
                   }
                 >
                   <Input.TextArea
-                    aria-label="Dữ liệu JSON"
+                    aria-label={t("JSON data")}
                     className={`mono-textarea${payloadState === "invalid" ? " is-invalid" : ""}`}
                     spellCheck={false}
                     autoSize={{ minRows: 3, maxRows: 8 }}
@@ -778,9 +782,9 @@ export default function PropertiesInspector({
               )}
             </Section>
 
-            <Section title="Kiểu hiển thị">
+            <Section title={t("Appearance")}>
               <div className="field-row">
-                <span>Màu nền</span>
+                <span>{t("Fill color")}</span>
                 <ColorPicker
                   value={n.data.fill}
                   showText={(c) => c.toHexString().toUpperCase()}
@@ -792,7 +796,7 @@ export default function PropertiesInspector({
                   <button
                     type="button"
                     key={c}
-                    aria-label={"Tô màu " + c}
+                    aria-label={t("Fill color {color}", { color: c })}
                     title={c.toUpperCase()}
                     disabled={!!locked}
                     className={n.data.fill.toLowerCase() === c ? "picked" : ""}
@@ -802,7 +806,7 @@ export default function PropertiesInspector({
                 ))}
               </div>
               <div className="field-row">
-                <span>Màu viền</span>
+                <span>{t("Border color")}</span>
                 <ColorPicker
                   value={n.data.stroke}
                   showText={(c) => c.toHexString().toUpperCase()}
@@ -810,22 +814,22 @@ export default function PropertiesInspector({
                 />
               </div>
               <div className="field-row">
-                <span>Kiểu viền</span>
+                <span>{t("Border style")}</span>
                 <SegmentedToggle
-                  ariaLabel="Kiểu viền"
+                  ariaLabel={t("Border style")}
                   disabled={!!locked}
-                  value={n.data.dashed ? "Đứt" : "Liền"}
+                  value={n.data.dashed ? "Dashed" : "Solid"}
                   options={[
-                    { value: "Liền", label: "Liền" },
-                    { value: "Đứt", label: "Đứt" },
+                    { value: "Solid", label: t("Solid") },
+                    { value: "Dashed", label: t("Dashed") },
                   ]}
-                  onChange={(v) => data({ dashed: v === "Đứt" })}
+                  onChange={(v) => data({ dashed: v === "Dashed" })}
                 />
               </div>
               <div className="field-row">
-                <span>Cỡ chữ</span>
+                <span>{t("Font size")}</span>
                 <InputNumber
-                  aria-label="Cỡ chữ"
+                  aria-label={t("Font size")}
                   prefix={<CaseSensitive size={14} />}
                   suffix="px"
                   min={8}
@@ -843,7 +847,7 @@ export default function PropertiesInspector({
             </Section>
 
             <Section
-              title="Vị trí, kích thước và lớp"
+              title={t("Position, size and layer")}
               badge={`${Math.round(n.width ?? 176)}×${Math.round(n.height ?? 56)}`}
               defaultOpen={false}
             >
@@ -875,7 +879,7 @@ export default function PropertiesInspector({
                 ))}
               </div>
               <Select
-                aria-label="Lớp của khối"
+                aria-label={t("Layer of the block")}
                 style={{ width: "100%" }}
                 prefix={<Layers3 size={14} />}
                 value={n.data.layer}
@@ -889,7 +893,7 @@ export default function PropertiesInspector({
             </Section>
 
             <Section
-              title="Thuộc tính bổ sung"
+              title={t("Additional properties")}
               badge={
                 n.data.metadata.length > 0 ? n.data.metadata.length : undefined
               }
@@ -903,8 +907,8 @@ export default function PropertiesInspector({
                         {(["key", "value"] as const).map((k) => (
                           <Input
                             key={k}
-                            aria-label={"Thuộc tính " + k}
-                            placeholder={k === "key" ? "Khóa" : "Giá trị"}
+                            aria-label={t("Property {name}", { name: k })}
+                            placeholder={k === "key" ? t("Key") : t("Value")}
                             value={m[k]}
                             onChange={(ev) =>
                               update((target) => {
@@ -916,7 +920,7 @@ export default function PropertiesInspector({
                         <button
                           type="button"
                           disabled={!!locked}
-                          aria-label="Xóa thuộc tính"
+                          aria-label={t("Delete property")}
                           onClick={() =>
                             update((target) =>
                               target.data.metadata.splice(i, 1),
@@ -940,7 +944,7 @@ export default function PropertiesInspector({
                         })
                       }
                     >
-                      Thêm thuộc tính
+                      {t("Add property")}
                     </Button>
                   </>
                 )}
@@ -949,19 +953,20 @@ export default function PropertiesInspector({
           </>
         ) : e && locked ? (
           <p className="locked-note">
-            <Lock size={14} /> Mở khóa lớp của cả hai khối để sửa đường nối.
+            <Lock size={14} />{" "}
+            {t("Unlock the layers of both blocks to edit the connection.")}
           </p>
         ) : e ? (
           <>
-            <Section title="Tín hiệu và kết nối API">
-              <Form.Item label="Loại kết nối">
+            <Section title={t("Signals and API connection")}>
+              <Form.Item label={t("Connection type")}>
                 <Select
-                  aria-label="Loại kết nối"
+                  aria-label={t("Connection type")}
                   value={edgeMeta.semantic ?? "default"}
                   options={(Object.keys(EDGE_SEMANTICS) as EdgeSemantic[]).map(
                     (k) => ({
                       value: k,
-                      label: EDGE_SEMANTICS[k].label,
+                      label: t(EDGE_SEMANTICS[k].label),
                     }),
                   )}
                   onChange={(sem: EdgeSemantic) =>
@@ -972,10 +977,10 @@ export default function PropertiesInspector({
                   }
                 />
               </Form.Item>
-              <Form.Item label="Nhãn, mã HTTP hoặc tín hiệu">
+              <Form.Item label={t("Label, HTTP code or signal")}>
                 <Input
-                  aria-label="Nhãn, mã HTTP hoặc tín hiệu"
-                  placeholder="Ví dụ, 200 OK, Webhook, Signal ON…"
+                  aria-label={t("Label, HTTP code or signal")}
+                  placeholder={t("For example, 200 OK, Webhook, Signal ON…")}
                   value={String(e.label ?? "")}
                   onChange={(x) => changeEdge({ label: x.target.value })}
                 />
@@ -986,26 +991,29 @@ export default function PropertiesInspector({
                     type="button"
                     key={preset}
                     className={
-                      String(e.label ?? "") === preset ? "chip active" : "chip"
+                      String(e.label ?? "") === t(preset)
+                        ? "chip active"
+                        : "chip"
                     }
                     onClick={() =>
                       s.pageEdit((pg) => {
                         const target = pg.edges.find((a) => a.id === e.id);
                         if (!target) return;
-                        const clearing = String(target.label ?? "") === preset;
-                        target.label = clearing ? "" : preset;
+                        const label = t(preset);
+                        const clearing = String(target.label ?? "") === label;
+                        target.label = clearing ? "" : label;
                         applyEdgeSemantic(target, clearing ? "default" : sem);
                       })
                     }
                   >
-                    {preset}
+                    {t(preset)}
                   </button>
                 ))}
               </div>
               <div className="field-row" style={{ marginBottom: 10 }}>
-                <span>Đồng bộ hai chiều</span>
+                <span>{t("Bidirectional sync")}</span>
                 <Switch
-                  aria-label="Đồng bộ hai chiều"
+                  aria-label={t("Bidirectional sync")}
                   checked={!!edgeMeta.bidirectional}
                   onChange={(bidi) =>
                     s.pageEdit((pg) => {
@@ -1020,17 +1028,17 @@ export default function PropertiesInspector({
                   }
                 />
               </div>
-              <Form.Item label="Kiểu đường nối">
+              <Form.Item label={t("Connection line style")}>
                 <Select
-                  aria-label="Kiểu đường nối"
+                  aria-label={t("Connection line style")}
                   value={e.type ?? "smoothstep"}
                   options={["smoothstep", "straight", "default"].map(
                     (value, i) => ({
                       value,
                       label: [
-                        "Vuông góc bo tròn",
-                        "Đường thẳng",
-                        "Đường cong Bézier",
+                        t("Rounded orthogonal"),
+                        t("Straight line"),
+                        t("Bézier curve"),
                       ][i],
                     }),
                   )}
@@ -1038,28 +1046,28 @@ export default function PropertiesInspector({
                 />
               </Form.Item>
               <div className="field-row" style={{ marginBottom: 10 }}>
-                <span>Kiểu nét</span>
+                <span>{t("Stroke style")}</span>
                 <SegmentedToggle
-                  ariaLabel="Kiểu nét"
-                  value={e.style?.strokeDasharray ? "Đứt" : "Liền"}
+                  ariaLabel={t("Stroke style")}
+                  value={e.style?.strokeDasharray ? "Dashed" : "Solid"}
                   options={[
-                    { value: "Liền", label: "Liền" },
-                    { value: "Đứt", label: "Đứt" },
+                    { value: "Solid", label: t("Solid") },
+                    { value: "Dashed", label: t("Dashed") },
                   ]}
                   onChange={(v) =>
                     changeEdge({
                       style: {
                         ...e.style,
-                        strokeDasharray: v === "Đứt" ? "5 4" : undefined,
+                        strokeDasharray: v === "Dashed" ? "5 4" : undefined,
                       },
                     })
                   }
                 />
               </div>
               <div className="field-row">
-                <span>Hiệu ứng chuyển động</span>
+                <span>{t("Motion effect")}</span>
                 <Switch
-                  aria-label="Hiệu ứng chuyển động"
+                  aria-label={t("Motion effect")}
                   checked={!!e.animated}
                   onChange={(animated) => changeEdge({ animated })}
                 />
@@ -1068,13 +1076,13 @@ export default function PropertiesInspector({
           </>
         ) : (
           <>
-            <Section title="Tùy chọn vùng vẽ">
+            <Section title={t("Canvas options")}>
               <div className="field-row">
-                <span>Lưới (px)</span>
+                <span>{t("Grid (px)")}</span>
                 <InputNumber
                   min={4}
                   max={100}
-                  aria-label="Kích thước lưới (px)"
+                  aria-label={t("Grid size (px)")}
                   value={settings.grid}
                   onChange={(v) => configure({ grid: v ?? 16 })}
                 />
@@ -1082,11 +1090,11 @@ export default function PropertiesInspector({
               {(["snap", "dots", "map"] as const).map((k, i) => (
                 <div key={k} className="field-row">
                   <span>
-                    {["Căn theo lưới", "Hiện lưới", "Bản đồ thu nhỏ"][i]}
+                    {[t("Snap to grid"), t("Show grid"), t("Minimap")][i]}
                   </span>
                   <Switch
                     aria-label={
-                      ["Căn theo lưới", "Hiện lưới", "Bản đồ thu nhỏ"][i]
+                      [t("Snap to grid"), t("Show grid"), t("Minimap")][i]
                     }
                     checked={settings[k]}
                     onChange={(v) => configure({ [k]: v })}
@@ -1094,7 +1102,7 @@ export default function PropertiesInspector({
                 </div>
               ))}
             </Section>
-            <Section title="Thống kê sơ đồ">
+            <Section title={t("Diagram statistics")}>
               <div className="stats-grid">
                 <div className="stat-box">
                   <strong>
@@ -1103,11 +1111,11 @@ export default function PropertiesInspector({
                         .length
                     }
                   </strong>
-                  <span>Khối</span>
+                  <span>{t("Blocks")}</span>
                 </div>
                 <div className="stat-box">
                   <strong>{page.edges.length}</strong>
-                  <span>Đường nối</span>
+                  <span>{t("Connections")}</span>
                 </div>
                 <div className="stat-box">
                   <strong>
@@ -1116,11 +1124,11 @@ export default function PropertiesInspector({
                         .length
                     }
                   </strong>
-                  <span>Vùng</span>
+                  <span>{t("Zones")}</span>
                 </div>
                 <div className="stat-box">
                   <strong>{s.doc.pages.length}</strong>
-                  <span>{s.doc.pages.length === 1 ? "Trang" : "Trang"}</span>
+                  <span>{t("Pages")}</span>
                 </div>
               </div>
             </Section>

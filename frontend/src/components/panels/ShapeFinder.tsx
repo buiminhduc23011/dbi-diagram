@@ -4,6 +4,7 @@ import { CornerDownLeft, Search, type LucideIcon } from "lucide-react";
 import { names, shapeKeywords, type FNode, type Page } from "../../model";
 import { matchWords } from "../../utils/text";
 import { glyphs } from "../nodes/CustomShapeNode";
+import { useI18n } from "../../i18n";
 
 export type Command = {
   title: string;
@@ -26,6 +27,7 @@ export default function ShapeFinder({
   onChoose: (page: Page, node: FNode) => void;
   close: () => void;
 }) {
+  const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -45,6 +47,7 @@ export default function ShapeFinder({
               [
                 data.label,
                 names[data.shape],
+                t(names[data.shape]),
                 shapeKeywords[data.shape],
                 data.protocol,
                 data.endpoint,
@@ -55,19 +58,20 @@ export default function ShapeFinder({
         )
         .map((node) => ({ page, node }));
     });
-  }, [open, pages, query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pages, query, locale]);
 
   const matchAction = matchWords(query.replace(/^>/, ""));
   const actions = commands.filter((c) =>
-    matchAction(c.title + " " + c.keywords),
+    matchAction(c.title + " " + t(c.title) + " " + c.keywords),
   );
   const blocks = query.startsWith(">") ? [] : matches;
   const blockItems = blocks.slice(0, 100).map(({ page, node }) => ({
-    title: node.data.label || names[node.data.shape],
+    title: node.data.label || t(names[node.data.shape]),
     icon: glyphs[node.data.shape],
     note: [
       page.name,
-      node.data.protocol || names[node.data.shape],
+      node.data.protocol || t(names[node.data.shape]),
       node.data.endpoint,
     ]
       .filter(Boolean)
@@ -78,7 +82,8 @@ export default function ShapeFinder({
   }));
   const actionItems = actions.map((c) => ({
     ...c,
-    note: "Lệnh",
+    title: t(c.title),
+    note: t("Command"),
     style: { background: "var(--bg-accent)", color: "var(--accent)" },
   }));
   const items = query.trim()
@@ -94,7 +99,7 @@ export default function ShapeFinder({
   return (
     <Modal
       open={open}
-      title="Tìm khối và lệnh"
+      title={t("Find blocks and commands")}
       className="shape-finder"
       footer={null}
       width={550}
@@ -118,8 +123,8 @@ export default function ShapeFinder({
           aria-expanded={open}
           aria-controls="finder-options"
           aria-activedescendant={index >= 0 ? "finder-row-" + index : undefined}
-          aria-label="Tìm khối, API hoặc lệnh"
-          placeholder="Tên khối, địa chỉ PLC, API hoặc >lệnh…"
+          aria-label={t("Search blocks, APIs or commands")}
+          placeholder={t("Block name, PLC address, API or >command…")}
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);
@@ -141,13 +146,18 @@ export default function ShapeFinder({
         />
       </label>
       <p className="finder-count" role="status">
-        {blocks.length > 100 ? "Hiện 100 trong " : ""}
-        {blocks.length} khối · {actions.length} lệnh
+        {blocks.length > 100
+          ? t("Showing 100 of {count} ", { count: blocks.length })
+          : ""}
+        {t("{blocks} blocks · {commands} commands", {
+          blocks: blocks.length,
+          commands: actions.length,
+        })}
       </p>
       <div
         id="finder-options"
         role="listbox"
-        aria-label="Kết quả"
+        aria-label={t("Results")}
         ref={results}
         className="finder-results"
       >
@@ -176,13 +186,13 @@ export default function ShapeFinder({
       </div>
       {!items.length && (
         <p className="finder-empty">
-          Không tìm thấy kết quả. Hãy thử tên khối, trang hoặc giao thức khác.
+          {t("No results found. Try another block name, page or protocol.")}
         </p>
       )}
       <div className="finder-guide">
-        <span>↑ ↓ Di chuyển</span>
-        <span>Enter Chọn</span>
-        <span>Esc Đóng</span>
+        <span>{t("↑ ↓ Navigate")}</span>
+        <span>{t("Enter Select")}</span>
+        <span>{t("Esc Close")}</span>
       </div>
     </Modal>
   );

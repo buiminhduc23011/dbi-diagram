@@ -1,4 +1,5 @@
 import type { Page } from "../model";
+import { t } from "../i18n";
 
 export type ValidationIssue = {
   id?: string;
@@ -32,29 +33,33 @@ export function issues(p: Page): ValidationIssue[] {
   if (!entryCandidates.some((n) => !targets.has(n.id))) {
     out.push({
       severity: "error",
-      title: "Thiếu điểm bắt đầu",
-      text: "Thêm khối đầu, sự kiện, PLC hoặc API không có đường nối đi vào.",
+      title: t("Missing start point"),
+      text: t(
+        "Add a start, event, PLC or API block that has no incoming connection.",
+      ),
     });
   }
   if (!exitCandidates.some((n) => !outgoingByNode.has(n.id))) {
     out.push({
       severity: "warning",
-      title: "Thiếu điểm kết thúc",
-      text: "Kết thúc bằng khối cuối, cơ sở dữ liệu, hàng đợi, API hoặc hệ thống đối tác.",
+      title: t("Missing end point"),
+      text: t(
+        "Finish with an end, database, queue, API or partner system block.",
+      ),
     });
   }
 
   for (const n of flowNodes) {
     const outgoing = outgoingByNode.get(n.id) ?? [];
     const incoming = targets.has(n.id);
-    const label = n.data.label.trim() || "Khối chưa đặt tên";
+    const label = n.data.label.trim() || t("Unnamed block");
 
     if (!outgoing.length && !incoming) {
       out.push({
         id: n.id,
         severity: "warning",
         title: label,
-        text: "Khối chưa có kết nối vào hoặc ra.",
+        text: t("This block has no incoming or outgoing connection."),
       });
       continue;
     }
@@ -71,7 +76,9 @@ export function issues(p: Page): ValidationIssue[] {
           id: n.id,
           severity: "warning",
           title: label,
-          text: "JSON không hợp lệ. Kiểm tra dấu ngoặc, dấu phẩy và dấu nháy trong bảng thuộc tính.",
+          text: t(
+            "Invalid JSON. Check brackets, commas and quotes in the properties panel.",
+          ),
         });
       }
     }
@@ -82,19 +89,25 @@ export function issues(p: Page): ValidationIssue[] {
           id: n.id,
           severity: "error",
           title: label,
-          text: "Điều kiện cần ít nhất hai nhánh ra, chẳng hạn Đạt và Không đạt.",
+          text: t(
+            "A condition needs at least two outgoing branches, for example Pass and Fail.",
+          ),
         });
       }
       for (const e of outgoing) {
         if (!String(e.label ?? "").trim()) {
           const target = nodes.get(e.target);
-          const targetName = target?.data.label.trim() || "bước tiếp theo";
+          const targetName =
+            target?.data.label.trim() || t("the next step");
           out.push({
             id: n.id,
             edgeId: e.id,
             severity: "warning",
             title: label,
-            text: `Nhánh đến “${targetName}” chưa có nhãn điều kiện.`,
+            text: t(
+              "The branch to “{target}” has no condition label yet.",
+              { target: targetName },
+            ),
           });
         }
       }
@@ -109,7 +122,7 @@ export function issues(p: Page): ValidationIssue[] {
         id: n.id,
         severity: "warning",
         title: label,
-        text: "Bước này chưa kết nối tới điểm kết thúc.",
+        text: t("This step is not connected to an end point yet."),
       });
     }
   }
