@@ -1,11 +1,3 @@
-<p align="center">
-  <img src="docs/images/hero.svg" alt="dbi-diagram" width="100%">
-</p>
-
-<p align="center"><img alt=".NET 10" src="https://img.shields.io/badge/.NET%2010-512BD4?style=for-the-badge&logo=dotnet&logoColor=white"> <img alt="React · TypeScript" src="https://img.shields.io/badge/React%20·%20TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=white"> <img alt="SignalR · MCP" src="https://img.shields.io/badge/SignalR%20·%20MCP-0B1F4B?style=for-the-badge"> <img alt="Self-hosted" src="https://img.shields.io/badge/Self--hosted-059669?style=for-the-badge"></p>
-
----
-
 # Flow Studio
 
 **A multi-page flowchart and diagram editor for technical teams — with workspaces, version history, real-time sync, and agent access through MCP.**
