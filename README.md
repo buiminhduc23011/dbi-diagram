@@ -1,22 +1,54 @@
 # Flow Studio
 
-Flow Studio is a multi-page flowchart editor built with ASP.NET Core 10, SQLite, SignalR, React, TypeScript, Ant Design, and React Flow.
+**A multi-page flowchart and diagram editor for technical teams — with workspaces, version history, real-time sync, and agent access through MCP.**
 
-Flow Studio is an English-first multi-page flowchart editor: the interface defaults to English and can be switched to Vietnamese from the language menu on the login, workspace, editor and admin screens. The choice is saved in the browser.
+Flow Studio is a self-hosted web application built with ASP.NET Core 10, SQLite, SignalR, React, TypeScript, Ant Design, and React Flow. It is English-first, with a Vietnamese interface switch available on the login, workspace, editor, and admin screens.
 
-[Ghi chú thiết kế, hướng dẫn sử dụng và kiểm thử bằng tiếng Việt](docs/ux-workspace.md)
+![Flow Studio workspace](docs/screenshots/workspace.webp)
 
 [Workspace](docs/screenshots/workspace.webp) · [Diagram editor](docs/screenshots/editor.webp) · [Mobile dark mode](docs/screenshots/mobile-dark.webp)
 
+## Highlights
+
+### Workspace and projects
+
+- Sign in with Google or a local administrator account. Each account receives its own **My First Project** and keeps projects and diagrams private.
+- Choose from templates, start from a blank diagram, star important items, archive completed projects, and search titles with or without Vietnamese accents using `Ctrl K` or `⌘ K`.
+- Switch between grid view with live geometry previews and list view with more metadata.
+- Share a direct link such as `/?diagram=<id>&page=<pageId>`; links respect existing permissions.
+
+### Multi-page diagram editor
+
+- Build flowcharts, system diagrams, and technical workflows across multiple pages with layers, metadata, layers visibility, and locking.
+- Drag from the palette, double-click the canvas, press `/`, or drag a connector into empty space to add blocks quickly.
+- Search visible blocks, metadata, protocols, and endpoints across pages with `Ctrl K` / `⌘ K`. Prefix a query with `>` to run commands.
+- Simulate a path and choose decision branches to walk through a process.
+- Save named snapshots in **Version history**, preview any snapshot, and restore with a safety snapshot and undo support.
+- Autosave and sync changes across browsers signed in to the same account. Pending drafts are kept separately from the last synced revision; on conflict, save a copy or download JSON.
+- Import JSON as a new diagram or import Mermaid flowcharts as a new page. Export the active page as editable SVG or high-resolution PNG, with optional transparent background and hidden layers omitted.
+
+### Agent and automation access
+
+- Streamable HTTP MCP endpoint at `http://localhost:5080/mcp`.
+- Manage projects and list, read, create, update, move, and snapshot diagrams from an agent.
+- Personal tokens authenticate both MCP and the REST API without needing a browser session.
+- See [MCP setup and tool examples](docs/mcp.md) for client configuration, document format, access control, and integration tests.
+
+### Administration
+
+- Local administrator accounts and optional Google OAuth.
+- Block or remove user accounts, manage access, and change the administrator password from `/admin`.
+- Production uses cookie-based sessions and should be served over HTTPS.
+
 ## Run locally
 
-Use a .NET SDK that can target .NET 10, the ASP.NET Core 10 runtime, and Node.js 22 or later. From the repository root, start the API in one terminal.
+Use a .NET SDK that targets .NET 10, the ASP.NET Core 10 runtime, and Node.js 22 or later.
 
 ```sh
 dotnet run --project backend/FlowStudio.Api
 ```
 
-Start Vite in a second terminal.
+In a second terminal:
 
 ```sh
 cd frontend
@@ -24,48 +56,25 @@ npm ci
 npm run dev
 ```
 
-Open [Flow Studio](http://localhost:5173). Vite proxies API and SignalR requests to port 5080. The API applies its EF migration at startup. [Swagger UI](http://localhost:5080/swagger) is available in Development.
+Open <http://localhost:5173>. Vite proxies API and SignalR requests to port `5080`. The API applies EF migrations at startup, and Swagger UI is available at <http://localhost:5080/swagger> in Development.
 
-## Workspaces
+## Configure authentication
 
-Sign in with Google to open your projects. Each new Google account receives **My First Project**. Choose a template, start with a blank diagram, star important items, or archive completed projects. Search titles with or without Vietnamese accents using `Ctrl K` or `⌘ K`. Grid view shows geometry previews for visible cards. List view shows more metadata. A link such as `/?diagram=<id>&page=<pageId>` opens a specific page for the diagram owner. Copying a link preserves the existing permissions.
+Set `Auth__Google__ClientId` and `Auth__Google__ClientSecret` to enable Google sign-in, and register the callback URL in Google Cloud (for example `http://localhost:5173/api/auth/google/callback` in Vite development). Use `Auth__FrontendBaseUrl` when the SPA runs on a different public origin.
 
-The editor autosaves and syncs changes across browsers signed in to the same account. A pending draft is kept separately from the last synced revision when browser storage allows it. On a conflict, save a copy or download JSON. Reopening a document with a pending draft offers recovery into a new diagram. A network connection is needed to authenticate and initially load the workspace.
-
-In the editor, use `Ctrl K` or `⌘ K` to search visible blocks, metadata, protocols and endpoints across pages. Prefix a query with `>` to search commands. Double-click the canvas or press `/` to insert a block. Press `?` to see shortcuts. **Mô phỏng** lets you follow a path and choose decision branches. **Lịch sử phiên bản** saves named snapshots. Preview any snapshot before restoring all pages. Restoration saves a safety snapshot of the current state and supports undo.
-
-JSON preserves all pages, geometry, layers, metadata, and viewports. Importing JSON creates a new diagram. Importing a Mermaid file adds a new page. The Mermaid panel edits the current page and supports a subset of flowchart syntax with node declarations and directed, optionally labeled connections in TB, TD, or LR orientation.
-
-PNG and SVG export the visible layers on the active page with an optional transparent background. The SVG uses editable shapes, paths and text. PNG normally renders at 2×, scaling down for large pages to stay within browser canvas limits. Both omit hidden layers, their connections and internal JSON payloads. Check visible labels and endpoint addresses before sharing an image.
-
-## Agent access through MCP
-
-Agents can connect to the Streamable HTTP endpoint at `http://localhost:5080/mcp`
-to manage projects, list, read, create, update, move, and snapshot diagrams.
-The same personal token also authenticates the REST API, so an agent can use
-project and diagram endpoints without a browser session. Diagram links open a
-specific workspace with `/?diagram=<id>`. See [MCP setup and tool examples](docs/mcp.md)
-for client configuration, document format, access controls, and integration tests.
+For a new database, set `Auth__DefaultAdmin__Username` and `Auth__DefaultAdmin__Password` before the first startup. Existing accounts keep their password; change it in **Đổi mật khẩu** at `/admin`.
 
 ## Publish
 
-For a new production database set `Auth__DefaultAdmin__Password` through the host secret store before starting the app. Set `ConnectionStrings__FlowStudio` to a database outside the publish directory. Back up the database before applying migrations. The production instance behind a local proxy uses a self-contained Windows x64 build.
+Back up the database before applying migrations. Set `ConnectionStrings__FlowStudio` to a database outside the publish directory, and configure `Auth__DefaultAdmin__Password` through the host secret store for a new production database.
 
 ```sh
 dotnet publish backend/FlowStudio.Api -c Release -r win-x64 --self-contained true -o ./publish-win64
 ```
 
-Publishing installs the locked frontend dependencies, builds Vite assets, and places them in the API's wwwroot directory. Set ASPNETCORE_URLS for the listening address and ConnectionStrings__FlowStudio for the SQLite connection string. The default database is flow-studio.db in the working directory. Serve production over HTTPS so browsers can send the secure session cookie.
-
-## Authentication and administration
-
-Set `Auth__Google__ClientId` and `Auth__Google__ClientSecret` in the API environment. Register the public callback URL in Google Cloud, for example `http://localhost:5173/api/auth/google/callback` for Vite development. The callback path can be changed with `Auth__Google__CallbackPath`. Use `Auth__FrontendBaseUrl` when the SPA runs at a different public origin.
-
-The single form on `/login` accepts local administrator accounts. Google appears when the server has a configured OAuth provider. New **Development** databases default to `ducne` / `202699`. Set `Auth__DefaultAdmin__Username` and `Auth__DefaultAdmin__Password` before the first startup to override them. Existing accounts retain their password. Change it in **Đổi mật khẩu** at `/admin`. On upgrade from the original schema, existing diagrams and versions move into the administrator's **Legacy Diagrams** project.
+Publishing installs locked frontend dependencies, builds Vite assets into the API's `wwwroot`, and produces a self-contained Windows x64 build. Set `ASPNETCORE_URLS` for the listening address and serve production over HTTPS.
 
 ## Verification
-
-Run the following from the repository root. Browser tests require the Python `playwright` package, Microsoft Edge and a fresh frontend build. Each integration suite uses an isolated temporary database. The OAuth tests simulate Google's backchannel.
 
 ```sh
 dotnet build backend/FlowStudio.sln
@@ -77,3 +86,14 @@ python tests/mcp_smoke.py
 python tests/workspace_browser_smoke.py
 python tests/mcp_browser_smoke.py
 ```
+
+Browser tests require the Python `playwright` package, Microsoft Edge, and a fresh frontend build. Each integration suite uses an isolated temporary database.
+
+## Documentation
+
+- [MCP setup and tool reference](docs/mcp.md)
+- [Workspace and editor guide (Vietnamese)](docs/ux-workspace.md)
+
+---
+
+Developed by **DBI** · [dbivn.com](https://dbivn.com)
