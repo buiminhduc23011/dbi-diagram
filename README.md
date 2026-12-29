@@ -118,4 +118,4 @@ Browser tests require the Python `playwright` package, Microsoft Edge, and a fre
 
 ---
 
-Developed by **DBI** · [dbivn.com](https://dbivn.com)
+<p align="center"><img src="docs/images/dbi-logo.png" alt="DBI" height="36"> <strong>DBI</strong> · <a href="https://dbivn.com">dbivn.com</a></p>
