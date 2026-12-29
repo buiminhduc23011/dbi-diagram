@@ -1,3 +1,11 @@
+<p align="center">
+  <img src="docs/images/hero.svg" alt="dbi-diagram" width="100%">
+</p>
+
+<p align="center"><img alt=".NET 10" src="https://img.shields.io/badge/.NET%2010-512BD4?style=for-the-badge&logo=dotnet&logoColor=white"> <img alt="React · TypeScript" src="https://img.shields.io/badge/React%20·%20TypeScript-61DAFB?style=for-the-badge&logo=react&logoColor=white"> <img alt="SignalR · MCP" src="https://img.shields.io/badge/SignalR%20·%20MCP-0B1F4B?style=for-the-badge"> <img alt="Self-hosted" src="https://img.shields.io/badge/Self--hosted-059669?style=for-the-badge"></p>
+
+---
+
 # Flow Studio
 
 **A multi-page flowchart and diagram editor for technical teams — with workspaces, version history, real-time sync, and agent access through MCP.**
@@ -7,6 +15,20 @@ Flow Studio is a self-hosted web application built with ASP.NET Core 10, SQLite,
 ![Flow Studio workspace](docs/screenshots/workspace.webp)
 
 [Workspace](docs/screenshots/workspace.webp) · [Diagram editor](docs/screenshots/editor.webp) · [Mobile dark mode](docs/screenshots/mobile-dark.webp)
+
+## Screenshots
+
+<p align="center"><img src="docs/screenshots/editor.webp" alt="Flow Studio — trình vẽ đa trang" width="100%"></p>
+
+<p align="center"><em>Flow Studio — trình vẽ đa trang</em></p>
+
+<p align="center"><img src="docs/screenshots/mobile-dark.webp" alt="Flow Studio — giao diện mobile dark mode" width="100%"></p>
+
+<p align="center"><em>Flow Studio — giao diện mobile dark mode</em></p>
+
+<p align="center"><img src="docs/screenshots/workspace.webp" alt="Flow Studio — workspace dự án" width="100%"></p>
+
+<p align="center"><em>Flow Studio — workspace dự án</em></p>
 
 ## Highlights
 
