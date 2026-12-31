@@ -399,6 +399,9 @@ export default memo(function CustomShapeNode({
             <button
               type="button"
               className={"quick q-" + dir}
+              aria-label={t("Add next step ({direction})", {
+                direction: t(dir),
+              })}
               title={t("Add next step ({direction})", { direction: dir })}
               onClick={(e) => {
                 e.stopPropagation();

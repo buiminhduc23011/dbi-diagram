@@ -661,3 +661,60 @@
 .studio.presenting .editor-tools {
   display: none;
 }
+
+/* Touch devices: keep dense desktop layout, widen hit areas only.
+   Command-bar tools grow taller (bar is 46px) but keep their width so
+   the ≤410px squeeze rules still fit the row. */
+@media (pointer: coarse) {
+  .studio .header .tool {
+    min-width: 40px;
+    height: 40px;
+  }
+  .studio .header .ant-btn-icon-only {
+    min-width: 40px;
+    height: 40px;
+  }
+  .studio .command-bar .tool {
+    height: 40px;
+  }
+  .studio .command-bar .find-tool,
+  .studio .command-bar .sim-btn {
+    height: 40px;
+  }
+  .studio .zoom-strip > .tool {
+    min-width: 40px;
+    height: 40px;
+  }
+  .studio .pane-heading button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .studio .cat-pill {
+    min-height: 34px;
+  }
+  .quick {
+    width: 32px;
+    height: 32px;
+  }
+  .q-top {
+    top: -38px;
+    left: calc(50% - 16px);
+  }
+  .q-bottom {
+    bottom: -38px;
+    left: calc(50% - 16px);
+  }
+  .q-left {
+    left: -38px;
+    top: calc(50% - 16px);
+  }
+  .q-right {
+    right: -38px;
+    top: calc(50% - 16px);
+  }
+  .page-tabs .add-page,
+  .page-tabs .page-menu {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}

@@ -848,6 +848,14 @@
     height: 154px;
   }
 }
+@media (pointer: coarse) {
+  .item-actions button,
+  .mode-toggle button,
+  .project-bar .ant-btn-icon-only {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
 @media (max-width: 370px) {
   .project-bar .ws-brand-link {
     font-size: 14px;

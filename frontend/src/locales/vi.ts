@@ -979,4 +979,6 @@ export const vi: Record<string, string> = {
   "Wait and find a new path": "Chờ và tìm đường mới",
   "Lift shelf onto conveyor": "Nâng kệ vào băng tải",
   "Return to main flow": "Về luồng chính",
+  "Previous page": "Trang trước",
+  "Next page": "Trang sau",
 };

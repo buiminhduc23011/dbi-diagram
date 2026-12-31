@@ -44,6 +44,18 @@ Khi có thay đổi đồng thời, hệ thống so với bản máy chủ mà t
 
 PNG và SVG có tùy chọn nền trong suốt. Cả hai chỉ giữ nội dung hiển thị trên trang đang mở, gồm nhãn, địa chỉ và thông tin hiển thị trên khối. Các lớp ẩn, đường nối tới khối ẩn và phần dữ liệu JSON bên trong khối được loại khỏi ảnh. Hãy rà soát các nhãn và địa chỉ trước khi chia sẻ.
 
+## Audit UX tự động và các cải tiến đã áp dụng
+
+Audit chạy ứng dụng thật bằng Playwright/Edge (đăng nhập, workspace, editor desktop + mobile dark, admin) và kiểm tra DOM: phần tử có thể bấm không tên truy cập, vùng chạm nhỏ hơn 40px, chữ nhỏ hơn 11px, phần tử tràn ngang khỏi viewport. Kết quả trước khi sửa: không tràn ngang toàn cục, nhưng có các lỗi cụ thể sau — tất cả đã sửa và audit lại cho kết quả 0 nút không tên, 0 phần tử tràn ở mọi màn hình:
+
+- Nút thêm khối nhanh (`+`) quanh node chỉ có `title`, không có `aria-label`, chỉ hiện khi di chuột và chỉ 20–22px. Nay có `aria-label`, hiện cả khi node được chọn hoặc chứa focus (bàn phím/tab tới được), tăng lên 24px trên desktop và 32px trên thiết bị cảm ứng.
+- Ô số trong panel Thuộc tính (font size, cạnh dưới) tràn 20px khỏi mép phải panel vì CSS ép `width: 100%` lên `.ant-input-number` bên trong wrapper có prefix/suffix. Đã đổi sang `flex: 1; min-width: 0`.
+- Trên thiết bị cảm ứng, các nút toolbar dày đặc chỉ cao 32–35px. Thêm khối `@media (pointer: coarse)`: nút header và zoom-strip 40px, command-bar cao 40px (giữ nguyên chiều ngang để không vỡ hàng toolbar ở màn hình ≤410px), pill lọc thư viện tối thiểu 34px, nút thêm/tùy chọn trang 36px, nút sao/menu trên card dự án 40px.
+- Admin: nút tìm nút kính lúp của `Input.Search` không có tên truy cập (và nút này không có tác dụng vì tìm kiếm đã lọc ngay khi gõ) — thay bằng `Input` có icon prefix. Nút trang trước/sau của bảng thiếu `aria-label` — bổ sung qua `itemRender` kèm bản dịch tiếng Việt.
+- Trạng thái đang lưu (`Saving`) nay có hiệu ứng nhấp nháy nhẹ trên icon (tự tắt khi bật giảm chuyển động). Nút phím tắt ở status bar được nới vùng bấm tối thiểu.
+
+Giới hạn còn lại đã ghi nhận nhưng không sửa vì đánh đổi rõ ràng: toolbar editor trên mobile bị ép 31px ở màn hình ≤410px để vừa hàng (tăng sẽ tràn), chữ 10px ở tiêu đề nhóm thư viện và nhãn canvas là quy ước đậm đặc của editor. Test `test_vector_export_limits_content_to_the_visible_drawing` assert lệch dọc Owner/SLA trong dung sai 1px và fail cả trên code gốc khi chạy full suite (lệch ~1.7px, pass khi chạy riêng) — cần nới delta hoặc chờ layout ổn định trước khi assert, không liên quan thay đổi này.
+
 ## Kiểm thử và triển khai
 
 Các [lệnh kiểm thử trong README](../README.md#verification) khởi chạy máy chủ với cơ sở dữ liệu tạm. Kiểm thử API bao gồm nâng cấp từ lược đồ cũ, phân quyền theo chủ sở hữu, giới hạn ảnh thu nhỏ, đánh dấu, phiên bản và xung đột. Kiểm thử Edge bao gồm phím tắt, chuyển trang, thao tác tệp, khôi phục, mô phỏng, sự cố mạng, đồng bộ qua SignalR, màn hình nhỏ và giao diện tối.

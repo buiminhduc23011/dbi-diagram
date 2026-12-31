@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import {
+  cloneElement,
+  useEffect,
+  useState,
+  type ReactElement,
+} from "react";
 import {
   Alert,
   App,
@@ -23,6 +28,7 @@ import { http, user, type User } from "./api/session";
 import {
   ArrowLeft,
   Folder,
+  Search,
   ShieldBan,
   Users,
   UserCheck,
@@ -380,9 +386,10 @@ export function Admin() {
           <>
             {tab === "users" && (
               <div className="admin-filters">
-                <Input.Search
+                <Input
                   aria-label={t("Search name or email")}
                   allowClear
+                  prefix={<Search size={16} />}
                   value={search}
                   placeholder={t("Search name or email")}
                   onChange={(e) => setSearch(e.target.value)}
@@ -420,6 +427,21 @@ export function Admin() {
                       pageSize: 20,
                       showSizeChanger: false,
                       onChange: setPage,
+                      itemRender: (_current, type, original) =>
+                        type === "prev" || type === "next"
+                          ? cloneElement(
+                              original as ReactElement<
+                                Record<string, unknown>
+                              >,
+                              {
+                                "aria-label": t(
+                                  type === "prev"
+                                    ? "Previous page"
+                                    : "Next page",
+                                ),
+                              },
+                            )
+                          : original,
                     }
               }
             />
